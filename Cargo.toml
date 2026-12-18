@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/bench", "crates/desktop"]
+default-members = ["crates/desktop"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.10", default-features = false, features = ["windows-manifest"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10", default-features = false }
+ely-core = "=0.2.0"
+libloading = "0.9.1"
+
+[profile.dev.package.stacker]
+debug = false

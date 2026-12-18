@@ -1,0 +1,83 @@
+name: Build and publish Windows release
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: dma_speed_test
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.100.1'
+          components: rustfmt, clippy
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: dma_speed_test
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Check code
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+      - name: Build executable
+        run: cargo build --release --locked --package dma-speed-test
+
+      - name: Package release
+        id: package
+        run: |
+          $version = "v0.1.${{ github.run_number }}"
+          $directory = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          $executable = Join-Path $directory "dma-speed-test-$version-windows-x64.exe"
+          Copy-Item -LiteralPath 'target/release/dma-speed-test.exe' -Destination $executable
+          $hash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $executable)" | Set-Content -LiteralPath (Join-Path $directory 'SHA256SUMS.txt') -Encoding ascii
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dma-speed-test-${{ steps.package.outputs.version }}-windows-x64
+          path: dma_speed_test/dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          gh release view $env:RELEASE_VERSION --json tagName 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:RELEASE_VERSION --target '${{ github.sha }}' --title "DMA Speed Test $env:RELEASE_VERSION" --generate-notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $assets = @(Get-ChildItem -LiteralPath 'dist' -File | ForEach-Object FullName)
+          gh release upload $env:RELEASE_VERSION @assets --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
