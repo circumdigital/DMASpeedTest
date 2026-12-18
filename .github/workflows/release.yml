@@ -19,7 +19,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: dma_speed_test
+        working-directory: .
     env:
       CARGO_TERM_COLOR: always
     steps:
@@ -34,7 +34,7 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: dma_speed_test
+          workspaces: .
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -64,7 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dma-speed-test-${{ steps.package.outputs.version }}-windows-x64
-          path: dma_speed_test/dist/*
+          path: dist/*
           if-no-files-found: error
 
       - name: Publish GitHub release

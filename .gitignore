@@ -1,1 +1,22 @@
 /target/
+/dist/
+
+# Runtime downloads, symbol caches, and local preferences
+/Symbols/
+/lib/memprocfs-*/
+/lib/current.json
+/lib/settings.json
+/settings.json
+
+# Diagnostic output and temporary files
+*.log
+*.dmp
+*.tmp
+*.part
+
+# Local editor and operating system files
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
