@@ -1,18 +1,107 @@
 # DMA Speed Test
 
-Windows x64 桌面测速工具，使用 Rust、Ely Core 0.2.0 与其依赖的 GPUI 0.3.10 快照。
+A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely components. The project brings the workflow of Lone's DMA Test Tool into a desktop interface with a persistent device connection, live English logs, dependency updates, and kernel symbol downloads.
+
+[Simplified Chinese documentation](docs/zh-CN/README.md) · [Russian documentation](docs/ru-RU/README.md)
+
+## Preview
+
+### English
+
+![English overview](docs/images/overview-en-US.png)
+
+### Simplified Chinese
+
+![Simplified Chinese overview](docs/images/overview-zh-CN.png)
+
+### Russian
+
+![Russian overview](docs/images/overview-ru-RU.png)
+
+Actual application screenshots after DMA initialization and the kernel symbol cache check. Measurement fields populate when a test runs.
+
+## Features
+
+- Full Test runs a 5-second 4 KiB speed test, Scatter throughput, and a 10-second stress test.
+- Individual speed and stress tests offer 10, 30, 60, 300, and 600 seconds.
+- Speed results show average pages read per second. Scatter results show successful read throughput in decimal MB/s.
+- The GUI appears before DMA initialization. A startup overlay displays progress, and a worker thread keeps the connection open until shutdown.
+- Missing dependencies download from official MemProcFS releases. Settings provide manual updates and optional startup updates, SHA-256 verification, and versioned DLL directories.
+- Target kernel PDB identification and Microsoft Symbol Server downloads use an executable-relative Symbols cache.
+- English, Simplified Chinese, Traditional Chinese, and Russian support live switching. sys-locale selects the initial language, with English as the fallback. Saved preferences take precedence.
+- The fixed 1080 × 860 content area has custom window controls and a scrollable log. Windows Acrylic uses a 30% dark tint. Its appearance depends on Windows transparency settings and desktop composition.
+- Starting another instance from the same executable path terminates the previous instance before creating the new GUI.
+
+## Build and run
+
+Use Windows x64, Rust 1.100.1, and Visual Studio C++ build tools with a Windows SDK. Hardware testing requires a compatible DMA device and its installed driver.
 
 ```powershell
 cargo build --release --locked
 ./target/release/dma-speed-test.exe
 ```
 
-程序从 EXE 同目录的 `lib` 或 EXE 所在目录查找完整的 DLL 套件。在源码目录构建时，也会检查工作区的 `lib`。测速需要实际连接的 DMA 设备。缺少 DLL 时，「开始测试」按钮不可用。
+The EXE embeds Maple Mono fonts, icons, and translation catalogs. DLLs are resolved from the executable's lib directory, the executable directory, and the workspace lib directory during development. Required files include leechcore.dll, leechcore_driver.dll, vmm.dll, FTD3XX.dll, dbghelp.dll, tinylz4.dll, and vcruntime140.dll.
 
-启动时缺少必需 DLL 会自动从 MemProcFS 官方发布页下载 Windows x64 ZIP。「设置」页可手动检查并更新，也可开启启动时自动检查并安装更新。开关默认关闭。下载尝试使用四线程分段，服务器不支持分段时改用单连接。程序核对发布包 SHA-256，将完整 DLL 套件安装到 EXE 同目录的 `lib` 下并切换当前版本。旧版本文件保留在原位置。
+Startup loads fonts, opens the GUI, resolves dependencies, connects DMA, and identifies the target kernel. Missing PDB files download to `Symbols/ntkrnlmp.pdb/<GUID+Age>/ntkrnlmp.pdb` beside the EXE. Preferences are saved in lib/settings.json. Downloaded dependency versions and the active version pointer live under lib.
 
-完整测试依次运行固定 5 秒的 4 KiB 测速、Scatter 吞吐和固定 10 秒的压力测试。单独运行压力测试时可选 10、30、60、300、600 秒，默认 10 秒。每批读取 16 页，批间暂停 8 毫秒。整批失败、累计失败达到 32 页或单批耗时达到 250 毫秒时，在当前读取返回后结束测试并保留结果。取消也会在当前读取返回后生效。读速按成功页对应的字节数和经过时间计算，使用十进制 MB/s。
+## Technology stack
 
-单独运行 4 KiB 测速时可选 10、30、60、300、600 秒，默认 10 秒。日志逐秒显示成功读取页数，完成后显示平均页数。Scatter 吞吐最多读取 65536 页，每批最多 256 页。旧版的精确地址采样策略、进程探测和 `mmap.txt` 导入尚未复刻。
+| Area | Implementation |
+| --- | --- |
+| Language | Rust 2024 edition, Cargo workspace |
+| Desktop UI | Ely Core 0.2.0, gpui-pre and gpui-pre-platform 0.3.10 |
+| Device access | LeechCore C API through libloading, MemProcFS VMM for kernel discovery |
+| Concurrency | Standard-library threads, channels, atomic cancellation, GPUI async polling |
+| Downloads | reqwest blocking clients, segmented download threads, single-connection fallback |
+| Integrity and extraction | sha2, zip, tempfile |
+| Configuration and languages | serde, serde_json, sys-locale 0.3.2, embedded JSON catalogs |
+| Windows integration | windows-sys, raw-window-handle, Acrylic, startup process coordination |
+| Assets and delivery | Maple Mono NF CN, embed-resource, GitHub Actions |
 
-开始测试时，程序从 DMA 目标机的内核读取 PDB 标识。缓存缺失时从 Microsoft 符号服务器下载，保存到 EXE 同目录的 `Symbols/ntkrnlmp.pdb/<GUID+Age>/ntkrnlmp.pdb`。符号准备失败会写入英文警告，硬件测速仍可继续。
+## Architecture
+
+```mermaid
+flowchart TD
+    UI[Desktop dashboard] -->|Test requests| Worker[Persistent DMA worker]
+    Worker --> Bench[dma-bench test engine]
+    Bench --> LC[LeechCore and DMA device]
+    Worker -->|Stats and events| UI
+    UI --> Runtime[Dependency updater]
+    Runtime --> Releases[Official MemProcFS releases]
+    Worker --> Symbols[Kernel identity and symbol cache]
+    Symbols --> VMM[MemProcFS VMM]
+    Symbols --> Server[Microsoft Symbol Server]
+```
+
+| Location | Responsibility |
+| --- | --- |
+| crates/bench | Connection ownership, physical reads, Scatter batches, statistics, cancellation |
+| crates/desktop/src/main.rs | Dashboard, test controls, startup overlay, worker events |
+| crates/desktop/src/runtime.rs | DLL discovery, preferences, downloads, validation and installation |
+| crates/desktop/src/symbols.rs | Target kernel PDB identification and symbol cache |
+| crates/desktop/src/i18n.rs | System locale matching, catalogs, UI message formatting |
+| crates/desktop/src/backdrop.rs | Windows Acrylic integration |
+| crates/desktop/src/single_instance.rs | Startup coordination and previous-instance termination |
+| assets | Fonts, icons, translation catalogs |
+
+The DMA worker owns the connection and processes requests through a channel. Statistics and connection events return through another channel. Updates and symbol downloads run in background threads. Cancellation takes effect after the current native read returns. The stress test reads 16-page batches with at least 8 ms between batches and stops after a fully failed batch, 32 failed pages in total, or a batch lasting at least 250 ms.
+
+## Relationship to lone_dma_test
+
+This project references the implementation approach and observed behavior of the original lone_dma_test executable, Lone's DMA Test Tool. Test categories, FPGA algorithm choices, and English log conventions follow the original tool. The 5-second speed-test cadence also follows original execution logs supplied during development.
+
+The Rust code implements the GUI, worker lifecycle, measurements, dependency management, and symbol workflow using public LeechCore and MemProcFS interfaces. Existing analysis establishes portions of the original behavior. Exact address sampling, timing boundaries, original stress-test internals, process/module checks, and mmap.txt import remain incompletely reproduced. Current batch limits and stress-stop conditions are Rust implementation decisions. The existing analysis notes record the evidence in Chinese. [Analysis notes](REVERSE_ENGINEERING.md)
+
+## Automated releases
+
+Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 release build. The workflow publishes an EXE and SHA256SUMS.txt to a GitHub Release tagged with v0.1 followed by the workflow run number. It uses GITHUB_TOKEN with contents write permission, subject to repository and organization settings. [Release workflow](.github/workflows/release.yml)
+
+## References
+
+- UI components and design system. [Ely GPUI](https://elygpui.com/docs/installation/)
+- Window background and visual reference. [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal)
+- Runtime dependencies and kernel discovery. [MemProcFS](https://github.com/ufrisk/MemProcFS)
+- DMA access library. [LeechCore](https://github.com/ufrisk/LeechCore)
+
+Third-party DLL notices accompany the files under lib. The embedded font license is included under assets/fonts/maple-mono/OFL.txt.
