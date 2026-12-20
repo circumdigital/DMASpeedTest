@@ -27,9 +27,9 @@ impl Default for Locale {
 
 impl Locale {
     pub const ALL: [(Self, &str); 4] = [
+        (Self::EnUs, "language_en_us"),
         (Self::ZhCn, "language_zh_cn"),
         (Self::ZhTw, "language_zh_tw"),
-        (Self::EnUs, "language_en_us"),
         (Self::RuRu, "language_ru_ru"),
     ];
 

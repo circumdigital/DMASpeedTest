@@ -1,8 +1,8 @@
-﻿# DMA Speed Test
+# DMA Speed Test
 
 基于 Rust、GPUI 和 Ely 组件开发的 Windows x64 DMA 测速工具。项目参考 Lone's DMA Test Tool 的测试流程，将命令行操作改为桌面界面，加入持久设备连接、英文日志、依赖更新和内核符号下载。
 
-[English](../../README.md) · [Русский](../ru-RU/README.md)
+[English](../../README.md) · [简体中文文档](README.md) · [俄语文档](../ru-RU/README.md)
 
 ## 界面预览
 
@@ -21,7 +21,7 @@
 - 缺少 DLL 时下载官方 MemProcFS 发布包，校验 SHA-256 后安装。设置页支持手动更新和启动自动更新，依赖按版本目录保存。
 - 连接后识别目标内核 PDB，缺少缓存时从 Microsoft Symbol Server 下载。
 - 支持英文、简体中文、繁体中文、俄语。首次启动使用 sys-locale 匹配系统语言，无法匹配时默认英文，已保存的选择优先。
-- 内容区域固定为 1080 × 860，内置窗口按钮，日志内部滚动。背景请求 Windows Acrylic 和 30% 深色遮罩，显示效果取决于系统透明设置及桌面合成。
+- 内容区域固定为 648 × 516，内置窗口按钮，日志内部滚动。背景请求 Windows Acrylic 和 70% 深色遮罩，显示效果取决于系统透明设置及桌面合成。
 - 启动同一路径下的第二个实例时，在创建新 GUI 前结束旧实例。
 
 ## 构建与运行
@@ -48,7 +48,7 @@ EXE 内嵌字体、图标和翻译资源。DLL 从 EXE 同目录下的 lib、EXE
 | 下载和安装 | reqwest、多线程分段下载、单连接回退、sha2、zip、tempfile |
 | 配置与国际化 | serde、serde_json、sys-locale 0.3.2、内嵌 JSON 字典 |
 | Windows 集成 | windows-sys、raw-window-handle、Acrylic、实例启动协调 |
-| 资源和发布 | Maple Mono NF CN、embed-resource、GitHub Actions |
+| 资源和发布 | Instrument Sans、Red Hat Text、Red Hat Mono、DingTalk JinBuTi、jf-openhuninn、Baumans、embed-resource、GitHub Actions |
 
 ## 架构
 
@@ -83,4 +83,4 @@ Rust 版根据 LeechCore 和 MemProcFS 公开接口实现 GUI、连接生命周�
 - 依赖与内核识别。[MemProcFS](https://github.com/ufrisk/MemProcFS)
 - DMA 访问库。[LeechCore](https://github.com/ufrisk/LeechCore)
 
-第三方 DLL 声明随 lib 中的文件提供，字体授权位于 assets/fonts/maple-mono/OFL.txt。
+第三方 DLL 声明随 lib 中的文件提供。

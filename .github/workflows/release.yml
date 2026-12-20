@@ -46,7 +46,12 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build executable
+        env:
+          DMA_APP_VERSION: 0.1.${{ github.run_number }}
         run: cargo build --release --locked --package dma-speed-test
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress --yes
 
       - name: Package release
         id: package
@@ -56,8 +61,12 @@ jobs:
           New-Item -ItemType Directory -Path $directory -Force | Out-Null
           $executable = Join-Path $directory "dma-speed-test-$version-windows-x64.exe"
           Copy-Item -LiteralPath 'target/release/dma-speed-test.exe' -Destination $executable
+          iscc "/DAPP_VERSION=`"$version`"" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $executable)" | Set-Content -LiteralPath (Join-Path $directory 'SHA256SUMS.txt') -Encoding ascii
+          $setup = Join-Path $directory "dma-speed-test-$version-windows-x64-setup.exe"
+          $setupHash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          @("$hash  $(Split-Path -Leaf $executable)", "$setupHash  $(Split-Path -Leaf $setup)") | Set-Content -LiteralPath (Join-Path $directory 'SHA256SUMS.txt') -Encoding ascii
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Upload build artifacts

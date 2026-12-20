@@ -11,8 +11,8 @@ mod symbols;
 
 use dma_bench::{Algorithm, Mode, Stats};
 use gpui::{
-    App, Bounds, Context, FocusHandle, TitlebarOptions, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, FocusHandle, Image, ImageFormat, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
 };
 use std::{
     sync::{
@@ -23,23 +23,43 @@ use std::{
     time::Duration,
 };
 
-const MODES: [Mode; 4] = [Mode::Full, Mode::Speed, Mode::Throughput, Mode::Stress];
 const TEST_SECONDS: [u64; 5] = [10, 30, 60, 300, 600];
 const FULL_SPEED_SECONDS: u64 = 5;
 const FULL_STRESS_SECONDS: u64 = 10;
-const MAPLE_MONO: &str = "Maple Mono NF CN";
-const BACKGROUND_OPACITY: f32 = 0.30;
+const DEFAULT_FONT: &str = "DingTalk JinBuTi";
+const TRADITIONAL_FONT: &str = "jf-openhuninn-2.1";
+const RUSSIAN_FONT: &str = "Baumans";
+
+fn font_for_locale(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhTw => TRADITIONAL_FONT,
+        Locale::RuRu => RUSSIAN_FONT,
+        Locale::ZhCn => "DingTalk JinBuTi",
+        Locale::EnUs => DEFAULT_FONT,
+    }
+}
+
+fn apply_locale_font(locale: Locale, cx: &mut App) {
+    let family = font_for_locale(locale);
+    Theme::update(cx, |theme| {
+        theme.font_family = family.into();
+        theme.mono_family = family.into();
+    });
+}
+const BACKGROUND_OPACITY: f32 = 0.70;
 const STARTUP_PAINT_DELAY: Duration = Duration::from_millis(250);
-const COMPACT_NAV_WIDTH: f32 = 840.0;
-const SIDEBAR_WIDTH: f32 = 216.0;
-const WIDE_SIDEBAR_WIDTH: f32 = 232.0;
+const TITLEBAR_HEIGHT: f32 = 44.0;
+const APP_LOGO: &[u8] = include_bytes!("../../../assets/images/logo.ico");
+const APP_VERSION: &str = match option_env!("DMA_APP_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 use ely_core::{
     buttons::{Button, ButtonVariant, IconButton},
-    forms::{Checkbox, Switch},
-    layout::Card,
+    forms::{Choice, Select, Switch},
     motion::ProgressBar,
     primitives::{FocusScope, Icon, IconName},
-    theme::{ActiveTheme, Mode as ThemeMode, Palette, Theme},
+    theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, Theme},
     typography::Caption,
 };
 use i18n::{Locale, Message};
@@ -124,12 +144,12 @@ struct TestRequest {
 
 struct Dashboard {
     mode: Mode,
-    speed_duration: usize,
     duration: usize,
     algorithm: usize,
     runtime: Option<Runtime>,
     preferences: Preferences,
     installed: Option<Installed>,
+    symbol_status: Option<&'static str>,
     settings: bool,
     update_status: Message,
     update_progress: Option<f32>,
@@ -163,6 +183,7 @@ impl Dashboard {
         self.startup = None;
         self.connection_pending = false;
         self.active_dll = None;
+        self.symbol_status = None;
         self.commands.take();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -176,7 +197,6 @@ impl Dashboard {
     ) -> Self {
         let dashboard = Self {
             mode: Mode::Full,
-            speed_duration: 0,
             duration: 0,
             algorithm: 0,
             stop: None,
@@ -193,6 +213,7 @@ impl Dashboard {
             runtime,
             preferences,
             installed: None,
+            symbol_status: None,
             settings: false,
             update_status: Message::Text("ready"),
             update_progress: None,
@@ -347,22 +368,18 @@ impl Dashboard {
         .detach();
     }
 
-    fn settings_page(&self, stack_actions: bool, cx: &Context<Self>) -> Card {
+    fn settings_page(&self, cx: &Context<Self>) -> gpui::Div {
         let locale = self.preferences.locale;
-        let version = self
-            .installed
-            .as_ref()
-            .map(|installed| {
-                installed
-                    .version
-                    .as_deref()
-                    .unwrap_or_else(|| locale.text("local_dll"))
-            })
-            .unwrap_or(locale.text("dll_missing"));
+        let palette = &cx.theme().colors;
+        let refresh = Button::new("update-now", locale.text("check_update"))
+            .primary()
+            .loading(self.updating)
+            .disabled(self.stop.is_some() || self.runtime.is_none())
+            .on_click(cx.listener(|this, _, _, cx| this.update_dependencies(cx)));
         let change = cx.listener(|this, on, _, cx| {
             let preferences = Preferences {
                 auto_update: *on,
-                ..this.preferences
+                ..this.preferences.clone()
             };
             if let Some(runtime) = &this.runtime {
                 match runtime.save_preferences(&preferences) {
@@ -375,50 +392,151 @@ impl Dashboard {
             }
             cx.notify();
         });
-        let toggle = Switch::new("startup-update", self.preferences.auto_update)
-            .label(locale.text("auto_update"))
-            .disabled(self.runtime.is_none())
-            .on_change(move |on, window, app| change(&on, window, app));
-        let refresh = Button::new("update-now", locale.text("check_update"))
-            .primary()
-            .loading(self.updating)
-            .disabled(self.stop.is_some() || self.runtime.is_none())
-            .on_click(cx.listener(|this, _, _, cx| this.update_dependencies(cx)));
-        let mut languages = div().flex().flex_wrap().gap_2();
-        for (index, (language, label)) in Locale::ALL.into_iter().enumerate() {
-            let select = cx.listener(move |this, _: &(), window, cx| {
-                let preferences = Preferences {
-                    locale: language,
-                    ..this.preferences
-                };
-                this.preferences = preferences;
-                if let Some(runtime) = &this.runtime
-                    && let Err(error) = runtime.save_preferences(&preferences)
-                {
-                    this.update_status =
-                        Message::Value("settings_save_failed", "error", error.to_string());
-                }
-                window.set_window_title(language.text("app_title"));
-                cx.notify();
-            });
-            languages = languages.child(choice(
-                ("language", index),
-                locale.text(label),
-                language == locale,
-                false,
-                move |window, cx| select(&(), window, cx),
-            ));
-        }
-        let version = locale.format("current_version", &[("version", version.to_owned())]);
-        let header = panel_header("MemProcFS", Some(version), refresh, stack_actions, cx);
-        Card::new()
-            .child(header)
-            .child(field(locale.text("language"), languages))
-            .child(toggle)
-            .child(wrapped_caption(self.update_status.render(locale)))
-            .when_some(self.update_progress, |card, ratio| {
-                card.child(ProgressBar::new("download-progress", ratio))
-            })
+        let language_buttons =
+            div()
+                .grid()
+                .grid_cols(4)
+                .gap_2()
+                .children(
+                    Locale::ALL
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, (language, label))| {
+                            let button_font = font_for_locale(language);
+                            div().font_family(button_font).child(
+                                Button::new(
+                                    ("language", index),
+                                    if language == Locale::EnUs {
+                                        "English"
+                                    } else {
+                                        locale.text(label)
+                                    },
+                                )
+                                .name(locale.text(label))
+                                .full_width()
+                                .variant(if language == locale {
+                                    ButtonVariant::Primary
+                                } else {
+                                    ButtonVariant::Secondary
+                                })
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.preferences.locale = language;
+                                        if let Some(runtime) = &this.runtime
+                                            && let Err(error) =
+                                                runtime.save_preferences(&this.preferences)
+                                        {
+                                            this.update_status = Message::Value(
+                                                "settings_save_failed",
+                                                "error",
+                                                error.to_string(),
+                                            );
+                                        }
+                                        apply_locale_font(language, cx);
+                                        window.set_window_title(language.text("app_title"));
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        }),
+                );
+        let heading = |label| {
+            div()
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(label)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .pb_2()
+                    .border_b_1()
+                    .border_color(palette.border)
+                    .child(
+                        Button::new("back-dashboard", locale.text("back_dashboard"))
+                            .icon(IconName::ArrowLeft)
+                            .size(ControlSize::Sm)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.settings = false;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(18.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(locale.text("settings")),
+                    ),
+            )
+            .child(
+                dashboard_card(cx)
+                    .bg(palette.overlay)
+                    .gap_2()
+                    .child(
+                        div()
+                            .child(heading(locale.text("language")))
+                            .child(wrapped_caption(locale.text("language_description"))),
+                    )
+                    .child(language_buttons),
+            )
+            .child(
+                dashboard_card(cx)
+                    .bg(palette.overlay)
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .child(heading(locale.text("dependencies_title")))
+                                    .child(wrapped_caption(locale.text("dependencies_title"))),
+                            )
+                            .child(refresh),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .pt_2()
+                            .border_t_1()
+                            .border_color(palette.border)
+                            .child(
+                                Switch::new("startup-update", self.preferences.auto_update)
+                                    .label(locale.text("auto_update"))
+                                    .disabled(self.runtime.is_none())
+                                    .on_change(move |on, window, app| change(&on, window, app)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().child(locale.text("fpga_algorithm")))
+                            .child(div().w(px(190.0)).child(self.algorithm_select(cx))),
+                    )
+                    .when(
+                        self.updating || matches!(self.update_status, Message::Value(_, _, _)),
+                        |card| card.child(wrapped_caption(self.update_status.render(locale))),
+                    )
+                    .when_some(self.update_progress, |card, ratio| {
+                        card.child(ProgressBar::new("download-progress", ratio))
+                    }),
+            )
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -588,6 +706,7 @@ impl Dashboard {
                                 #[cfg(windows)]
                                 Ok(Event::SymbolsReady(result)) => {
                                     this.startup = None;
+                                    this.symbol_status = Some(if result.is_ok() { "symbol_cached" } else { "symbol_unavailable" });
                                     match result {
                                         Ok(true) => this.logs.push("[OK] ntkrnlmp.pdb downloaded".into()),
                                         Ok(false) => this.logs.push("[OK] ntkrnlmp.pdb found in cache".into()),
@@ -678,20 +797,19 @@ impl Dashboard {
         if self.mode == Mode::Full {
             (FULL_SPEED_SECONDS, FULL_STRESS_SECONDS)
         } else {
-            (
-                TEST_SECONDS[self.speed_duration],
-                TEST_SECONDS[self.duration],
-            )
+            let seconds = TEST_SECONDS[self.duration];
+            (seconds, seconds)
         }
     }
 
-    fn start(&mut self, cx: &mut Context<Self>) {
+    fn start(&mut self, mode: Mode, cx: &mut Context<Self>) {
         if self.startup.is_some() || self.updating || !self.connected || self.stop.is_some() {
             return;
         }
         let Some(commands) = &self.commands else {
             return;
         };
+        self.mode = mode;
         let stop = Arc::new(AtomicBool::new(false));
         let (speed_seconds, stress_seconds) = self.test_durations();
         let request = TestRequest {
@@ -717,53 +835,131 @@ impl Dashboard {
 
 fn apply_dark_theme(cx: &mut App) {
     let mut palette = Palette::dark(false);
-    palette.bg = rgb(0x09090b).into();
+    palette.bg = rgb(0x141414).into();
     palette.glass = palette.bg.alpha(BACKGROUND_OPACITY);
-    palette.surface = gpui::rgba(0xffffff04).into();
-    palette.sunken = gpui::rgba(0x00000008).into();
-    palette.overlay = gpui::rgba(0x18181bf5).into();
-    palette.hover = gpui::rgba(0xffffff0f).into();
-    palette.active = gpui::rgba(0xffffff1a).into();
-    palette.border = gpui::rgba(0xffffff14).into();
-    palette.border_strong = gpui::rgba(0xffffff26).into();
-    palette.fg = rgb(0xfafafa).into();
-    palette.fg_muted = rgb(0xa1a1aa).into();
+    palette.surface = gpui::rgba(0x1f1f1f99).into();
+    palette.sunken = gpui::rgba(0x0c0c0ca6).into();
+    palette.overlay = gpui::rgba(0x1f1f1f99).into();
+    palette.hover = rgb(0x333333).into();
+    palette.active = rgb(0xe5e5e5).into();
+    palette.border = rgb(0x333333).into();
+    palette.border_strong = palette.border;
+    palette.fg = rgb(0xf5f5f5).into();
+    palette.fg_muted = rgb(0xa3a3a3).into();
     palette.fg_subtle = palette.fg_muted;
-    palette.accent = rgb(0xf4f4f5).into();
-    palette.accent_hover = rgb(0xd4d4d8).into();
-    palette.on_accent = rgb(0x18181b).into();
-    palette.focus = rgb(0x71717a).into();
+    palette.accent = rgb(0xffffff).into();
+    palette.accent_hover = rgb(0xe5e5e5).into();
+    palette.on_accent = rgb(0x111111).into();
+    palette.focus = rgb(0x8a8a8a).into();
+    palette.success = rgb(0x22c55e).into();
     Theme::set_palette(ThemeMode::Dark, Some(palette), cx);
     Theme::set_mode_now(ThemeMode::Dark, cx);
 }
 
-fn choice(
-    id: (&'static str, usize),
-    label: impl Into<gpui::SharedString>,
-    selected: bool,
-    disabled: bool,
-    select: impl Fn(&mut Window, &mut App) + 'static,
-) -> Checkbox {
-    Checkbox::new(id, selected)
-        .label(label)
-        .disabled(disabled)
-        .on_change(move |checked, window, cx| {
-            if checked {
-                select(window, cx);
-            }
-        })
+fn dashboard_card(cx: &App) -> gpui::Div {
+    let palette = &cx.theme().colors;
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .p_3()
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(palette.border)
+        .bg(palette.surface)
 }
 
-fn metric(label: &'static str, value: String) -> Card {
-    Card::new()
-        .min_w_0()
-        .whitespace_normal()
-        .child(wrapped_caption(label))
+fn metric(mode: Mode, stats: Option<&Stats>, locale: Locale, cx: &App) -> gpui::Div {
+    let palette = &cx.theme().colors;
+    let (title, value, unit) = match mode {
+        Mode::Speed => (
+            "speed_short",
+            stats.and_then(speed_average).map(|value| {
+                let digits = format!("{value:.0}");
+                let first = digits.len() % 3;
+                let (prefix, rest) = digits.split_at(first);
+                std::iter::once(prefix)
+                    .chain(
+                        rest.as_bytes()
+                            .chunks(3)
+                            .map(|group| std::str::from_utf8(group).unwrap_or_default()),
+                    )
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }),
+            locale.text("unit_pages"),
+        ),
+        Mode::Throughput => (
+            "scatter_short",
+            stats
+                .filter(|stats| stats.elapsed > Duration::ZERO)
+                .map(|stats| format!("{:.2}", stats.mb_per_sec())),
+            "MB/s",
+        ),
+        Mode::Stress => (
+            "stress_short",
+            stats
+                .filter(|stats| !stats.max_batch_time.is_zero())
+                .map(|stats| format!("{:.1}", stats.max_batch_time.as_secs_f64() * 1000.0)),
+            "ms",
+        ),
+        Mode::Full => unreachable!(),
+    };
+    let details = stats.map_or_else(
+        || "—".to_owned(),
+        |stats| match mode {
+            Mode::Throughput if stats.passed + stats.failed > 0 => {
+                let valid = stats.passed as f64 / (stats.passed + stats.failed) as f64 * 100.0;
+                locale.format("valid_reads", &[("percent", format!("{valid:.1}"))])
+            }
+            Mode::Throughput => "—".into(),
+            Mode::Stress => format!(
+                "{} {} / {} {}",
+                locale.text("passed_count"),
+                stats.passed,
+                locale.text("failed_count"),
+                stats.failed
+            ),
+            _ => format!(
+                "{:.1}s · {}",
+                stats.elapsed.as_secs_f64(),
+                locale.format("pages_read", &[("pages", stats.passed.to_string())])
+            ),
+        },
+    );
+    dashboard_card(cx)
+        .bg(palette.overlay)
+        .justify_between()
+        .gap_1()
         .child(
             div()
-                .text_xl()
+                .text_size(px(13.0))
+                .line_height(px(18.0))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child(value),
+                .text_color(palette.fg_muted)
+                .child(locale.text(title).to_uppercase()),
+        )
+        .child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(28.0))
+                        .line_height(px(34.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(value.unwrap_or_else(|| "—".into())),
+                )
+                .child(div().text_xs().text_color(palette.fg_muted).child(unit)),
+        )
+        .child(
+            div()
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .text_color(palette.fg_muted)
+                .child(details),
         )
 }
 
@@ -775,175 +971,249 @@ fn wrapped_caption(text: impl Into<gpui::SharedString>) -> gpui::Div {
         .child(Caption::new(text))
 }
 
-fn panel_header(
-    title: &'static str,
-    description: Option<String>,
-    action: Button,
-    stack: bool,
-    cx: &App,
-) -> gpui::Div {
-    div()
-        .flex()
-        .min_w_0()
-        .gap_3()
-        .when(stack, |row| row.flex_col().items_start())
-        .when(!stack, |row| row.items_start().justify_between())
-        .child(
-            div()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(cx.theme().colors.fg)
-                        .child(title),
-                )
-                .children(description.map(wrapped_caption)),
-        )
-        .child(div().flex_shrink_0().child(action))
-}
-
-fn field(label: &'static str, controls: gpui::Div) -> gpui::Div {
-    div()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .child(label),
-        )
-        .child(controls)
-}
-
 impl Dashboard {
-    fn controls(&self, stack_actions: bool, cx: &Context<Self>) -> Card {
+    fn algorithm_select(&self, cx: &Context<Self>) -> Select {
         let locale = self.preferences.locale;
         let locked = self.startup.is_some() || self.stop.is_some() || self.updating;
-        let mut modes = div().flex().flex_wrap().gap_2();
-        for (index, mode) in MODES.into_iter().enumerate() {
-            modes = modes.child({
-                let select = cx.listener(move |this, _: &(), _, cx| {
-                    this.mode = mode;
-                    cx.notify();
-                });
-                choice(
-                    ("mode", index),
-                    locale.mode(mode),
-                    self.mode == mode,
-                    locked,
-                    move |window, cx| select(&(), window, cx),
-                )
-            });
-        }
-        let mut algorithms = div().flex().flex_wrap().gap_2();
-        for (index, algorithm) in Algorithm::ALL.into_iter().enumerate() {
-            algorithms = algorithms.child({
-                let select = cx.listener(move |this, _: &(), _, cx| {
-                    this.algorithm = index;
-                    cx.notify();
-                });
-                choice(
-                    ("algorithm", index),
-                    locale.algorithm(algorithm),
-                    self.algorithm == index,
-                    locked,
-                    move |window, cx| select(&(), window, cx),
-                )
-            });
-        }
-        let action = if let Some(stop) = &self.stop {
-            let cancelling = stop.load(Ordering::Relaxed);
-            Button::new(
-                "cancel",
-                if cancelling {
-                    locale.text("test_stopping")
-                } else {
-                    locale.text("stop_test")
-                },
-            )
+        Select::new(
+            "algorithm",
+            Algorithm::ALL
+                .into_iter()
+                .enumerate()
+                .map(|(index, algorithm)| {
+                    Choice::new(index.to_string(), locale.algorithm(algorithm))
+                }),
+        )
+        .label(locale.text("fpga_algorithm"))
+        .selected(self.algorithm.to_string())
+        .disabled(locked)
+        .on_change(cx.listener(|this, value: &gpui::SharedString, _, cx| {
+            if let Ok(index) = value.parse::<usize>()
+                && index < Algorithm::ALL.len()
+            {
+                this.algorithm = index;
+                cx.notify();
+            }
+        }))
+    }
+
+    fn controls(&self, cx: &Context<Self>) -> gpui::Div {
+        let locale = self.preferences.locale;
+        let palette = &cx.theme().colors;
+        let locked = self.startup.is_some() || self.stop.is_some() || self.updating;
+        let can_retry =
+            !locked && !self.connected && self.commands.is_none() && self.installed.is_some();
+        let cancelling = self
+            .stop
+            .as_ref()
+            .is_some_and(|stop| stop.load(Ordering::Relaxed));
+        let full = Button::new(
+            "full-test",
+            locale.text(if can_retry {
+                "retry_connection"
+            } else {
+                "run_full_test"
+            }),
+        )
+        .primary()
+        .icon(IconName::Play)
+        .size(ControlSize::Lg)
+        .disabled(!can_retry && (locked || !self.connected))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if can_retry {
+                this.connect(cx);
+            } else {
+                this.start(Mode::Full, cx);
+            }
+        }));
+        let stop = Button::new("stop-test", locale.text("stop_short"))
             .icon(IconName::Square)
-            .variant(ButtonVariant::Outline)
-            .disabled(cancelling)
+            .variant(ButtonVariant::Secondary)
+            .size(ControlSize::Lg)
+            .disabled(self.stop.is_none() || cancelling)
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(stop) = &this.stop {
                     stop.store(true, Ordering::Relaxed);
                     this.status = Message::Text("waiting_for_read");
                     cx.notify();
                 }
-            }))
-        } else if !self.connected
-            && self.commands.is_none()
-            && self.installed.is_some()
-            && !self.updating
-        {
-            Button::new("retry-dma", locale.text("retry_connection"))
-                .primary()
-                .on_click(cx.listener(|this, _, _, cx| this.connect(cx)))
-        } else {
-            Button::new("start", locale.text("start_test"))
-                .primary()
-                .icon(IconName::Play)
-                .disabled(self.startup.is_some() || self.updating || !self.connected)
-                .on_click(cx.listener(|this, _, _, cx| this.start(cx)))
-        };
-        let mut card = Card::new()
-            .child(panel_header(
-                locale.text("test_configuration"),
-                None,
-                action,
-                stack_actions,
-                cx,
-            ))
-            .child(field(locale.text("test_type"), modes))
-            .child(field(locale.text("fpga_algorithm"), algorithms));
-        for (mode, id, label, selected) in [
-            (
-                Mode::Speed,
-                "speed-duration",
-                locale.text("speed_duration"),
-                self.speed_duration,
-            ),
-            (
-                Mode::Stress,
-                "stress-duration",
-                locale.text("stress_duration"),
-                self.duration,
-            ),
+            }));
+        let mut individual = div().flex().items_center().gap_1();
+        for (mode, id, label) in [
+            (Mode::Speed, "speed-test", "run_speed"),
+            (Mode::Throughput, "scatter-test", "run_scatter"),
+            (Mode::Stress, "stress-test", "run_stress"),
         ] {
-            if self.mode != mode {
-                continue;
-            }
-            let mut durations = div().flex().flex_wrap().gap_2();
-            for (index, seconds) in TEST_SECONDS.into_iter().enumerate() {
-                durations = durations.child({
-                    let select = cx.listener(move |this, _: &(), _, cx| {
-                        if mode == Mode::Speed {
-                            this.speed_duration = index;
-                        } else {
-                            this.duration = index;
-                        }
-                        cx.notify();
-                    });
-                    choice(
-                        (id, index),
-                        locale.format("seconds", &[("seconds", seconds.to_string())]),
-                        selected == index,
-                        locked,
-                        move |window, cx| select(&(), window, cx),
-                    )
-                });
-            }
-            card = card.child(field(label, durations));
-            if mode == Mode::Stress {
-                card = card.child(wrapped_caption(locale.text("stress_description")));
-            }
+            individual = individual.child(
+                Button::new(id, locale.text(label))
+                    .variant(ButtonVariant::Secondary)
+                    .size(ControlSize::Lg)
+                    .disabled(locked || !self.connected)
+                    .on_click(cx.listener(move |this, _, _, cx| this.start(mode, cx))),
+            );
         }
-        card
+        let mut duration = div().flex().items_center().gap_1().text_xs().child(
+            div()
+                .text_color(palette.fg_muted)
+                .child(locale.text("duration")),
+        );
+        for (index, seconds) in TEST_SECONDS.into_iter().enumerate() {
+            duration = duration.child(
+                Button::new(("duration", index), format!("{seconds}s"))
+                    .variant(if self.duration == index {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Secondary
+                    })
+                    .size(ControlSize::Sm)
+                    .disabled(locked)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.duration = index;
+                        cx.notify();
+                    })),
+            );
+        }
+        dashboard_card(cx)
+            .flex_shrink_0()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .flex_wrap()
+                    .child(div().flex().items_center().gap_2().child(full).child(stop))
+                    .child(individual),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .flex_wrap()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(palette.border)
+                    .child(duration)
+                    .child(self.progress_panel(cx)),
+            )
+    }
+
+    fn status_footer(&self, cx: &Context<Self>) -> gpui::Div {
+        let version = format!("DMA Speed Test v{APP_VERSION}");
+        let text = cx.theme().colors.fg_muted;
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_1()
+            .text_xs()
+            .line_height(px(16.0))
+            .text_color(text)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_color(cx.theme().colors.fg)
+                            .cursor_pointer()
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.open_url("https://github.com/ufrisk/LeechCore")
+                            })
+                            .child("LeechCore"),
+                    )
+                    .child("·")
+                    .child(
+                        div()
+                            .text_color(cx.theme().colors.fg)
+                            .cursor_pointer()
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.open_url("https://github.com/ufrisk/MemProcFS")
+                            })
+                            .child("MemProcFS"),
+                    )
+                    .child(
+                        self.installed
+                            .as_ref()
+                            .and_then(|runtime| runtime.version.as_ref())
+                            .map(|version| format!("v{version}"))
+                            .unwrap_or_default(),
+                    ),
+            )
+            .child(
+                div()
+                    .text_color(cx.theme().colors.fg)
+                    .cursor_pointer()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                        cx.open_url("https://github.com/NaCoLiu/DMASpeedTest")
+                    })
+                    .child(version),
+            )
+    }
+
+    fn progress_panel(&self, cx: &Context<Self>) -> gpui::Div {
+        let locale = self.preferences.locale;
+        let palette = &cx.theme().colors;
+        let (status, progress) = if self.updating {
+            (
+                &self.update_status,
+                self.update_progress.unwrap_or_default(),
+            )
+        } else {
+            let progress = self.results.last().map_or(0.0, |stats| {
+                if self.mode == Mode::Full {
+                    (self.results.len().saturating_sub(1) as f32 + stats.progress) / 3.0
+                } else {
+                    stats.progress
+                }
+            });
+            (&self.status, progress)
+        };
+        let progress = progress.clamp(0.0, 1.0);
+        let fill = if progress == 1.0 {
+            palette.success
+        } else {
+            palette.accent
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .min_w(px(160.0))
+            .flex_1()
+            .text_xs()
+            .child(
+                div()
+                    .max_w(px(155.0))
+                    .text_color(palette.fg_muted)
+                    .child(status.render(locale)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(36.0))
+                    .h(px(6.0))
+                    .rounded_full()
+                    .bg(palette.hover)
+                    .child(
+                        div()
+                            .w(gpui::relative(progress))
+                            .h_full()
+                            .rounded_full()
+                            .bg(fill),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .child(format!("{:.0}%", progress * 100.0)),
+            )
     }
 
     fn record_stats(&mut self, stats: &Stats) {
@@ -995,19 +1265,22 @@ impl Dashboard {
         let mut log = div()
             .id("test-log")
             .flex_1()
-            .min_h(px(120.0))
+            .min_h_0()
             .w_full()
             .min_w_0()
             .overflow_y_scroll()
             .whitespace_normal()
-            .rounded_md()
-            .border_1()
-            .border_color(palette.border)
-            .bg(palette.sunken)
-            .px_3()
-            .py_2()
-            .text_xs()
-            .font_family(cx.theme().mono_family.clone());
+            .p_3()
+            .text_size(px(13.0))
+            .line_height(px(19.0));
+        let log_scrollbar = div()
+            .absolute()
+            .top_1()
+            .right_1()
+            .bottom_1()
+            .w(px(3.0))
+            .rounded_full()
+            .bg(palette.fg_muted.opacity(0.45));
         if self.logs.is_empty() {
             log = log.child(Caption::new(locale.text("log_empty")));
         }
@@ -1025,28 +1298,66 @@ impl Dashboard {
                 div()
                     .w_full()
                     .min_w_0()
-                    .py_1()
+                    .py(px(2.0))
                     .text_color(color)
                     .child(line.clone()),
             );
         }
+        let copy = Button::new("copy-log", locale.text("copy_log"))
+            .icon(IconName::Copy)
+            .variant(ButtonVariant::Ghost)
+            .size(ControlSize::Sm)
+            .disabled(self.logs.is_empty())
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(this.logs.join("\n")))
+            }));
+        let clear = Button::new("clear-log", locale.text("clear_log"))
+            .icon(IconName::Trash2)
+            .variant(ButtonVariant::Ghost)
+            .size(ControlSize::Sm)
+            .disabled(self.logs.is_empty())
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.logs.clear();
+                cx.notify();
+            }));
         div()
             .flex()
             .flex_col()
             .flex_1()
-            .min_h(px(200.0))
-            .gap_3()
-            .p_5()
-            .rounded_lg()
+            .min_h(px(160.0))
+            .min_w_0()
+            .overflow_hidden()
+            .relative()
+            .rounded_md()
             .border_1()
             .border_color(palette.border)
-            .bg(palette.surface)
+            .bg(palette.sunken)
             .child(
                 div()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(locale.text("test_log")),
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .px_3()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(palette.border)
+                    .bg(palette.surface)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(Icon::new(IconName::Terminal).size(IconSize::Sm))
+                            .child(locale.text("live_log").to_uppercase()),
+                    )
+                    .child(div().flex().gap_1().child(copy).child(clear)),
             )
             .child(log)
+            .child(log_scrollbar)
     }
 }
 
@@ -1065,198 +1376,54 @@ impl Render for Dashboard {
             after_progress_frame(window, cx, Self::open_connection);
         }
         let palette = cx.theme().colors.clone();
-        let viewport = window.viewport_size();
-        let compact_nav = viewport.width < px(COMPACT_NAV_WIDTH);
-        let sidebar_width = if viewport.width >= px(1120.0) {
-            px(WIDE_SIDEBAR_WIDTH)
-        } else {
-            px(SIDEBAR_WIDTH)
-        };
-        let content_width = if compact_nav {
-            viewport.width - px(24.0)
-        } else {
-            viewport.width - sidebar_width - px(40.0)
-        };
-        let stack_actions = content_width < px(540.0);
-        let mut navigation = div()
-            .flex_shrink_0()
-            .bg(palette.surface)
-            .border_color(palette.border)
-            .flex()
-            .gap_2()
-            .p_3()
-            .when(compact_nav, |nav| nav.w_full().border_b_1().flex_col())
-            .when(!compact_nav, |nav| {
-                nav.w(sidebar_width).h_full().border_r_1().flex_col()
-            })
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .when(compact_nav, |brand| brand.py_1())
-                    .when(!compact_nav, |brand| brand.py_3())
-                    .child(div().flex_shrink_0().child(Icon::new(IconName::Cpu)))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .whitespace_normal()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(locale.text("app_title")),
-                    ),
-            );
-        let mut navigation_links = div()
-            .min_w_0()
-            .gap_2()
-            .when(compact_nav, |links| links.grid().grid_cols(2))
-            .when(!compact_nav, |links| links.flex().flex_col());
-        for (settings, key, icon) in [
-            (false, "overview", IconName::Gauge),
-            (true, "settings", IconName::Settings),
-        ] {
-            let variant = if self.settings == settings {
-                ButtonVariant::Secondary
-            } else {
-                ButtonVariant::Ghost
-            };
-            let button = Button::new(key, locale.text(key))
-                .icon(icon)
-                .variant(variant)
-                .full_width()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings = settings;
-                    cx.notify();
-                }));
-            navigation_links = navigation_links.child(button);
-        }
-        navigation = navigation.child(navigation_links);
-        let title = if self.settings {
-            locale.text("settings")
-        } else {
-            locale.text("overview")
-        };
         let mut content = div()
-            .id(if self.settings {
-                "settings-page"
-            } else {
-                "overview-page"
-            })
-            .size_full()
+            .id("dashboard-workspace")
+            .flex_1()
             .min_w_0()
             .min_h_0()
-            .whitespace_normal()
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_4()
-            .when(compact_nav, |page| page.p_3())
-            .when(!compact_nav, |page| page.p_5())
-            .child(
-                div()
-                    .text_2xl()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(title),
-            );
+            .gap_3()
+            .p_4()
+            .whitespace_normal();
         if self.settings {
-            content = content.child(self.settings_page(stack_actions, cx));
+            content = content.child(self.settings_page(cx));
         } else {
-            let installed = self.installed.is_some();
-            let status = if self.updating || !installed {
-                &self.update_status
-            } else {
-                &self.status
-            };
-            let state = if self.updating {
-                locale.text("updating")
-            } else if self.connected {
-                locale.text("dma_connected")
-            } else if self.commands.is_some() {
-                locale.text("dma_initializing")
-            } else if installed {
-                locale.text("dma_not_connected")
-            } else {
-                locale.text("dll_missing")
-            };
-            let mut header = div()
-                .flex()
-                .min_w_0()
-                .gap_2()
-                .when(stack_actions, |row| row.flex_col().items_start())
-                .when(!stack_actions, |row| row.items_center())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(wrapped_caption(status.render(locale))),
-                )
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .border_1()
-                        .border_color(palette.border_strong)
-                        .px_2()
-                        .py_1()
-                        .text_xs()
-                        .text_color(palette.fg_muted)
-                        .child(state),
-                );
-            if let Some(ratio) = self.update_progress {
-                header = header.child(
-                    div()
-                        .w(px(100.0))
-                        .flex_shrink_0()
-                        .child(ProgressBar::new("overview-download", ratio)),
-                );
-            }
-            let speed = self.results.iter().find(|stats| stats.mode == Mode::Speed);
-            let scatter = self
-                .results
-                .iter()
-                .find(|stats| stats.mode == Mode::Throughput);
-            let stress = self.results.iter().find(|stats| stats.mode == Mode::Stress);
-            let average = speed.and_then(speed_average).map(|value| {
-                locale.format("pages_per_second", &[("value", format!("{value:.2}"))])
-            });
-            let throughput = scatter
-                .filter(|stats| stats.elapsed > Duration::ZERO)
-                .map(|stats| format!("{:.2} MB/s", stats.mb_per_sec()));
-            let columns = if self.mode != Mode::Full || content_width < px(440.0) {
-                1
-            } else if content_width < px(690.0) {
-                2
-            } else {
-                3
-            };
-            let mut metrics = div().grid().grid_cols(columns).min_w_0().gap_3();
-            if matches!(self.mode, Mode::Full | Mode::Speed) {
-                metrics = metrics.child(metric(
-                    locale.text("speed_metric"),
-                    average.unwrap_or_else(|| "—".into()),
-                ));
-            }
-            if matches!(self.mode, Mode::Full | Mode::Throughput) {
-                metrics = metrics.child(metric(
-                    locale.text("throughput_metric"),
-                    throughput.unwrap_or_else(|| "—".into()),
-                ));
-            }
-            if matches!(self.mode, Mode::Full | Mode::Stress) {
-                metrics = metrics.child(metric(
-                    locale.text("stress_metric"),
-                    stress
-                        .map(|stats| stats.failed.to_string())
-                        .unwrap_or_else(|| "—".into()),
-                ));
-            }
+            let metrics = div().grid().grid_cols(3).flex_shrink_0().gap_3().children(
+                [Mode::Speed, Mode::Throughput, Mode::Stress]
+                    .into_iter()
+                    .map(|mode| {
+                        metric(
+                            mode,
+                            self.results.iter().find(|stats| stats.mode == mode),
+                            locale,
+                            cx,
+                        )
+                    }),
+            );
             content = content
-                .child(header)
+                .child(self.controls(cx))
                 .child(metrics)
-                .child(self.controls(stack_actions, cx))
-                .child(self.log_panel(cx));
+                .child(self.log_panel(cx))
+                .child(self.status_footer(cx));
         }
+        let state = if self.updating {
+            "updating"
+        } else if self.connected {
+            "dma_connected"
+        } else if self.startup.is_some() {
+            "dma_initializing"
+        } else if self.installed.is_some() {
+            "dma_not_connected"
+        } else {
+            "dll_missing"
+        };
+        let (badge_bg, badge_fg) = if self.connected && !self.updating {
+            (palette.success, rgb(0x052e16).into())
+        } else {
+            (palette.hover, palette.fg_muted)
+        };
         FocusScope::new(&self.focus)
             .root()
             .size_full()
@@ -1265,56 +1432,110 @@ impl Render for Dashboard {
             .flex_col()
             .font_family(cx.theme().font_family.clone())
             .bg(palette.glass)
+            .border_1()
+            .border_color(palette.border)
+            .rounded(px(10.0))
+            .overflow_hidden()
             .text_color(palette.fg)
             .child(
                 div()
                     .flex()
                     .flex_shrink_0()
-                    .h(px(40.0))
+                    .h(px(TITLEBAR_HEIGHT))
                     .items_center()
                     .border_b_1()
                     .border_color(palette.border)
+                    .bg(palette.surface)
                     .child(
                         ely_core::shell::drag_region("window-title", window, cx)
                             .flex_1()
+                            .min_w_0()
                             .h_full()
                             .flex()
                             .items_center()
                             .gap_2()
                             .px_4()
-                            .text_xs()
-                            .child(Icon::new(IconName::Cpu))
-                            .child(locale.text("app_title")),
+                            .child(
+                                div()
+                                    .size(px(24.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded_sm()
+                                    .bg(palette.accent)
+                                    .child(
+                                        img(Arc::new(Image::from_bytes(
+                                            ImageFormat::Ico,
+                                            APP_LOGO.to_vec(),
+                                        )))
+                                        .size(px(24.0))
+                                        .object_fit(gpui::ObjectFit::Contain),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(15.0))
+                                    .line_height(px(22.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(locale.text("app_title")),
+                            ),
                     )
                     .child(
                         div()
                             .flex()
+                            .flex_shrink_0()
                             .items_center()
-                            .gap_1()
-                            .px_2()
+                            .gap_2()
+                            .pr_4()
                             .occlude()
                             .child(
-                                IconButton::new("minimize-window", IconName::Minus)
-                                    .tooltip(locale.text("window_minimize"))
-                                    .on_click(|_, window, _| window.minimize_window()),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(badge_bg)
+                                    .text_xs()
+                                    .text_color(badge_fg)
+                                    .child(div().size(px(6.0)).rounded_full().bg(badge_fg))
+                                    .child(locale.text(state)),
                             )
                             .child(
-                                IconButton::new("close-window", IconName::X)
-                                    .tooltip(locale.text("window_close"))
-                                    .on_click(|_, window, _| window.remove_window()),
+                                IconButton::new("settings-toggle", IconName::Settings)
+                                    .tooltip(locale.text(if self.settings {
+                                        "overview"
+                                    } else {
+                                        "settings"
+                                    }))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.settings = !this.settings;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .pl_2()
+                                    .border_l_1()
+                                    .border_color(palette.border)
+                                    .child(
+                                        IconButton::new("minimize-window", IconName::Minus)
+                                            .tooltip(locale.text("window_minimize"))
+                                            .on_click(|_, window, _| window.minimize_window()),
+                                    )
+                                    .child(
+                                        IconButton::new("close-window", IconName::X)
+                                            .tooltip(locale.text("window_close"))
+                                            .on_click(|_, window, _| window.remove_window()),
+                                    ),
                             ),
                     ),
             )
-            .child(
-                div()
-                    .w_full()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .when(compact_nav, |layout| layout.flex_col())
-                    .child(navigation)
-                    .child(div().flex_1().min_w_0().min_h_0().child(content)),
-            )
+            .child(content)
             .children(self.startup.as_ref().map(|startup| {
                 let (description, progress) =
                     startup.display(locale, &self.update_status, self.update_progress);
@@ -1326,7 +1547,7 @@ impl Render for Dashboard {
                     .id("startup-overlay")
                     .absolute()
                     .inset_0()
-                    .top(px(40.0))
+                    .top(px(TITLEBAR_HEIGHT))
                     .occlude()
                     .bg(gpui::rgba(0x000000a6))
                     .flex()
@@ -1376,18 +1597,30 @@ fn after_progress_frame(
     });
 }
 
-fn load_default_font(cx: &mut App) -> gpui::Result<()> {
-    const FONTS: [&[u8]; 4] = [
-        include_bytes!("../../../assets/fonts/maple-mono/MapleMono-NF-CN-Regular.ttf"),
-        include_bytes!("../../../assets/fonts/maple-mono/MapleMono-NF-CN-Medium.ttf"),
-        include_bytes!("../../../assets/fonts/maple-mono/MapleMono-NF-CN-SemiBold.ttf"),
-        include_bytes!("../../../assets/fonts/maple-mono/MapleMono-NF-CN-Bold.ttf"),
-    ];
-    cx.text_system()
-        .add_fonts(FONTS.into_iter().map(std::borrow::Cow::Borrowed).collect())?;
+fn load_fonts(cx: &mut App) -> gpui::Result<()> {
+    cx.text_system().add_fonts(vec![
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/instrument-sans/InstrumentSans.ttf").as_slice(),
+        ),
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/red-hat-text/RedHatText.ttf").as_slice(),
+        ),
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/red-hat-mono/RedHatMono.ttf").as_slice(),
+        ),
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/dingding/DingTalk JinBuTi.ttf").as_slice(),
+        ),
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/openhuninn/jf-openhuninn-2.1.ttf").as_slice(),
+        ),
+        std::borrow::Cow::Borrowed(
+            include_bytes!("../../../assets/fonts/Baumans/Baumans-Regular.ttf").as_slice(),
+        ),
+    ])?;
     Theme::update(cx, |theme| {
-        theme.font_family = MAPLE_MONO.into();
-        theme.mono_family = MAPLE_MONO.into();
+        theme.font_family = DEFAULT_FONT.into();
+        theme.mono_family = theme.font_family.clone();
     });
     Ok(())
 }
@@ -1411,15 +1644,16 @@ fn main() {
                 logs.push(format!("[WARN] Unable to load Ely assets: {error}"));
             }
             apply_dark_theme(cx);
-            if let Err(error) = load_default_font(cx) {
-                logs.push(format!("[WARN] Unable to load Maple Mono: {error}"));
+            if let Err(error) = load_fonts(cx) {
+                logs.push(format!("[WARN] Unable to load bundled fonts: {error}"));
             }
             let runtime = Runtime::discover().ok();
             let preferences = runtime
                 .as_ref()
                 .map(Runtime::preferences)
                 .unwrap_or_default();
-            let bounds = Bounds::centered(None, size(px(1080.0), px(860.0)), cx);
+            apply_locale_font(preferences.locale, cx);
+            let bounds = Bounds::centered(None, size(px(648.0), px(516.0)), cx);
             cx.open_window(
                 WindowOptions {
                     titlebar: Some(TitlebarOptions {
@@ -1429,7 +1663,7 @@ fn main() {
                     }),
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_background: WindowBackgroundAppearance::Blurred,
-                    window_min_size: Some(size(px(1080.0), px(860.0))),
+                    window_min_size: Some(size(px(648.0), px(516.0))),
                     is_resizable: false,
                     ..Default::default()
                 },

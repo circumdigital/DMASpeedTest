@@ -36,7 +36,7 @@ const MAX_ZIP: u64 = 128 * 1024 * 1024;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
     pub auto_update: bool,

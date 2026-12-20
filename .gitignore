@@ -3,6 +3,7 @@
 
 # Runtime downloads, symbol caches, and local preferences
 /Symbols/
+/lib/**
 /lib/memprocfs-*/
 /lib/current.json
 /lib/settings.json

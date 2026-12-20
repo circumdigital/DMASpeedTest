@@ -66,6 +66,7 @@ pub struct Stats {
     pub passed: u64,
     pub failed: u64,
     pub elapsed: Duration,
+    pub max_batch_time: Duration,
     pub progress: f32,
     pub finished: bool,
     pub speed_samples: std::sync::Arc<[u64]>,
@@ -219,6 +220,7 @@ fn run_connected(
             passed: 0,
             failed: 0,
             elapsed: Duration::ZERO,
+            max_batch_time: Duration::ZERO,
             progress: 0.0,
             finished: false,
             speed_samples: std::sync::Arc::default(),
@@ -244,6 +246,9 @@ fn run_connected(
                 device.scatter(&addresses[..count as usize])?
             };
             let read_time = read_started.map(|start| start.elapsed());
+            if let Some(time) = read_time {
+                stats.max_batch_time = stats.max_batch_time.max(time);
+            }
             if mode == Mode::Speed {
                 speed_counts[stats.elapsed.as_secs() as usize] += passed;
             }

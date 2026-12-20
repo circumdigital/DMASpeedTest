@@ -2,23 +2,15 @@
 
 A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely components. The project brings the workflow of Lone's DMA Test Tool into a desktop interface with a persistent device connection, live English logs, dependency updates, and kernel symbol downloads.
 
+![GitHub Release](https://img.shields.io/github/v/release/NaCoLiu/DMASpeedTest?display_name=tag&label=version&color=171717) ![GitHub stars](https://img.shields.io/github/stars/NaCoLiu/DMASpeedTest?style=flat&color=171717)
+
+Current version **v0.1.2** · Stars **0**
+
 [Simplified Chinese documentation](docs/zh-CN/README.md) · [Russian documentation](docs/ru-RU/README.md)
 
 ## Preview
 
-### English
-
-![English overview](docs/images/overview-en-US.png)
-
-### Simplified Chinese
-
-![Simplified Chinese overview](docs/images/overview-zh-CN.png)
-
-### Russian
-
-![Russian overview](docs/images/overview-ru-RU.png)
-
-Actual application screenshots after DMA initialization and the kernel symbol cache check. Measurement fields populate when a test runs.
+![DMA Speed Test dashboard preview](preview.png)
 
 ## Features
 
@@ -29,7 +21,7 @@ Actual application screenshots after DMA initialization and the kernel symbol ca
 - Missing dependencies download from official MemProcFS releases. Settings provide manual updates and optional startup updates, SHA-256 verification, and versioned DLL directories.
 - Target kernel PDB identification and Microsoft Symbol Server downloads use an executable-relative Symbols cache.
 - English, Simplified Chinese, Traditional Chinese, and Russian support live switching. sys-locale selects the initial language, with English as the fallback. Saved preferences take precedence.
-- The fixed 1080 × 860 content area has custom window controls and a scrollable log. Windows Acrylic uses a 30% dark tint. Its appearance depends on Windows transparency settings and desktop composition.
+- The fixed 648 × 516 content area has custom window controls and a scrollable log. Windows Acrylic uses a 70% dark tint. Its appearance depends on Windows transparency settings and desktop composition.
 - Starting another instance from the same executable path terminates the previous instance before creating the new GUI.
 
 ## Build and run
@@ -41,7 +33,7 @@ cargo build --release --locked
 ./target/release/dma-speed-test.exe
 ```
 
-The EXE embeds Maple Mono fonts, icons, and translation catalogs. DLLs are resolved from the executable's lib directory, the executable directory, and the workspace lib directory during development. Required files include leechcore.dll, leechcore_driver.dll, vmm.dll, FTD3XX.dll, dbghelp.dll, tinylz4.dll, and vcruntime140.dll.
+GitHub Releases include a standalone EXE, an Inno Setup installer, and SHA256SUMS.txt. The EXE embeds the interface fonts, icons, and translation catalogs. DLLs are resolved from the executable's lib directory, the executable directory, and the workspace lib directory during development. Required files include leechcore.dll, leechcore_driver.dll, vmm.dll, FTD3XX.dll, dbghelp.dll, tinylz4.dll, and vcruntime140.dll.
 
 Startup loads fonts, opens the GUI, resolves dependencies, connects DMA, and identifies the target kernel. Missing PDB files download to `Symbols/ntkrnlmp.pdb/<GUID+Age>/ntkrnlmp.pdb` beside the EXE. Preferences are saved in lib/settings.json. Downloaded dependency versions and the active version pointer live under lib.
 
@@ -57,7 +49,7 @@ Startup loads fonts, opens the GUI, resolves dependencies, connects DMA, and ide
 | Integrity and extraction | sha2, zip, tempfile |
 | Configuration and languages | serde, serde_json, sys-locale 0.3.2, embedded JSON catalogs |
 | Windows integration | windows-sys, raw-window-handle, Acrylic, startup process coordination |
-| Assets and delivery | Maple Mono NF CN, embed-resource, GitHub Actions |
+| Assets and delivery | Instrument Sans, Red Hat Text, Red Hat Mono, DingTalk JinBuTi, jf-openhuninn, Baumans, embed-resource, GitHub Actions |
 
 ## Architecture
 
@@ -95,7 +87,7 @@ The Rust code implements the GUI, worker lifecycle, measurements, dependency man
 
 ## Automated releases
 
-Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 release build. The workflow publishes an EXE and SHA256SUMS.txt to a GitHub Release tagged with v0.1 followed by the workflow run number. It uses GITHUB_TOKEN with contents write permission, subject to repository and organization settings. [Release workflow](.github/workflows/release.yml)
+Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 release build. The workflow publishes a standalone EXE, an Inno Setup installer, and SHA256SUMS.txt to a GitHub Release tagged with v0.1 followed by the workflow run number. The application footer displays the matching release version and links to this repository. It uses GITHUB_TOKEN with contents write permission, subject to repository and organization settings. [Release workflow](.github/workflows/release.yml)
 
 ## References
 
@@ -104,4 +96,4 @@ Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 r
 - Runtime dependencies and kernel discovery. [MemProcFS](https://github.com/ufrisk/MemProcFS)
 - DMA access library. [LeechCore](https://github.com/ufrisk/LeechCore)
 
-Third-party DLL notices accompany the files under lib. The embedded font license is included under assets/fonts/maple-mono/OFL.txt.
+Third-party DLL notices accompany the files under lib.
