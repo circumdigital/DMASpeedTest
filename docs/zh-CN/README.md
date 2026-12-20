@@ -27,7 +27,7 @@
 
 ## 构建与运行
 
-可从最新发布下载 Windows x64 安装包（`*-setup.exe`）或独立 EXE，`SHA256SUMS.txt` 提供文件校验值。[下载最新版本](https://github.com/circumdigital/DMASpeedTest/releases/latest)
+可从最新发布下载 Windows x64 安装包。[下载最新版本](https://github.com/circumdigital/DMASpeedTest/releases/latest)
 
 需要 Windows x64、Rust 1.100.1、Visual Studio C++ 构建工具及 Windows SDK。硬件测速需要兼容的 DMA 设备和已安装的驱动。
 
@@ -79,7 +79,7 @@ Rust 版根据 LeechCore 和 MemProcFS 公开接口实现 GUI、连接生命周�
 
 ## 自动发布
 
-每次分支 push 会执行格式检查、Clippy、测试和 Windows x64 release 构建，再发布独立 EXE、Inno Setup 安装包与 SHA256SUMS.txt。也可以在 Actions 页面手动运行工作流。标签和发布文件名使用 `v0.1.<run_number>`，程序及安装器使用数字版本 `0.1.<run_number>`。程序页脚和更新检查使用构建时嵌入的版本号，更新来源为当前仓库的最新发布。工作流使用具有 contents 写权限的 GITHUB_TOKEN，仓库或组织策略需要允许该权限。[工作流](../../.github/workflows/release.yml)
+每次分支 push 会执行格式检查、Clippy、测试和 Windows x64 release 构建，再发布 Inno Setup 安装包。也可以在 Actions 页面手动运行工作流。标签和安装包文件名使用 `v0.1.<run_number>`，程序及安装器使用数字版本 `0.1.<run_number>`。程序页脚和更新检查使用构建时嵌入的版本号，更新来源为当前仓库的最新发布。工作流使用具有 contents 写权限的 GITHUB_TOKEN，仓库或组织策略需要允许该权限。[工作流](../../.github/workflows/release.yml)
 
 ## 引用
 

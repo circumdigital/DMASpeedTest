@@ -57,6 +57,7 @@ const APP_VERSION: &str = match option_env!("DMA_APP_VERSION") {
 use ely_core::{
     buttons::{Button, ButtonVariant, IconButton},
     forms::{Choice, Select, Switch},
+    layout::ScrollArea,
     motion::ProgressBar,
     primitives::{FocusScope, Icon, IconName},
     theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, Theme},
@@ -1435,28 +1436,19 @@ impl Dashboard {
         }
     }
 
-    fn log_panel(&self, cx: &Context<Self>) -> gpui::Div {
+    fn log_panel(&self, cx: &Context<Self>) -> impl IntoElement {
         let locale = self.preferences.locale;
         let palette = &cx.theme().colors;
-        let mut log = div()
-            .id("test-log")
+        let mut log = ScrollArea::new("test-log")
+            .vertical()
             .flex_1()
             .min_h_0()
             .w_full()
             .min_w_0()
-            .overflow_y_scroll()
             .whitespace_normal()
             .p_3()
             .text_size(px(13.0))
             .line_height(px(19.0));
-        let log_scrollbar = div()
-            .absolute()
-            .top_1()
-            .right_1()
-            .bottom_1()
-            .w(px(3.0))
-            .rounded_full()
-            .bg(palette.fg_muted.opacity(0.45));
         if self.logs.is_empty() {
             log = log.child(Caption::new(locale.text("log_empty")));
         }
@@ -1533,7 +1525,6 @@ impl Dashboard {
                     .child(div().flex().gap_1().child(copy).child(clear)),
             )
             .child(log)
-            .child(log_scrollbar)
     }
 }
 

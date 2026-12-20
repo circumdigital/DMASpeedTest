@@ -70,14 +70,12 @@ jobs:
           $version = "v0.1.${{ github.run_number }}"
           $directory = Join-Path $PWD 'dist'
           New-Item -ItemType Directory -Path $directory -Force | Out-Null
-          $executable = Join-Path $directory "dma-speed-test-$version-windows-x64.exe"
-          Copy-Item -LiteralPath 'target/release/dma-speed-test.exe' -Destination $executable
           & $env:INNO_SETUP_COMPILER installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $hash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
           $setup = Join-Path $directory "dma-speed-test-$version-windows-x64-setup.exe"
-          $setupHash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          @("$hash  $(Split-Path -Leaf $executable)", "$setupHash  $(Split-Path -Leaf $setup)") | Set-Content -LiteralPath (Join-Path $directory 'SHA256SUMS.txt') -Encoding ascii
+          if (-not (Test-Path -LiteralPath $setup)) {
+            throw "Installer was not created at $setup"
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Upload build artifacts

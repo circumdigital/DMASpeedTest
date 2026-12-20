@@ -25,7 +25,7 @@ A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely component
 
 ## Build and run
 
-Download the Windows x64 installer (`*-setup.exe`) or standalone EXE from the latest release. Checksums are provided in `SHA256SUMS.txt`. [Latest release](https://github.com/circumdigital/DMASpeedTest/releases/latest)
+Download the Windows x64 installer from the latest release. [Latest release](https://github.com/circumdigital/DMASpeedTest/releases/latest)
 
 Use Windows x64, Rust 1.100.1, and Visual Studio C++ build tools with a Windows SDK. Hardware testing requires a compatible DMA device and its installed driver.
 
@@ -36,7 +36,7 @@ cargo build --release --locked
 ./target/release/dma-speed-test.exe
 ```
 
-GitHub Releases include a standalone EXE, an Inno Setup installer, and SHA256SUMS.txt. The EXE embeds the interface fonts, icons, and translation catalogs. DLLs are resolved from the executable's lib directory, the executable directory, and the workspace lib directory during development. Required files include leechcore.dll, leechcore_driver.dll, vmm.dll, FTD3XX.dll, dbghelp.dll, tinylz4.dll, and vcruntime140.dll.
+GitHub Releases include the Inno Setup installer. The EXE embeds the interface fonts, icons, and translation catalogs. DLLs are resolved from the executable's lib directory, the executable directory, and the workspace lib directory during development. Required files include leechcore.dll, leechcore_driver.dll, vmm.dll, FTD3XX.dll, dbghelp.dll, tinylz4.dll, and vcruntime140.dll.
 
 Startup loads fonts, opens the GUI, resolves dependencies, connects DMA, and identifies the target kernel. Missing PDB files download to `Symbols/ntkrnlmp.pdb/<GUID+Age>/ntkrnlmp.pdb` beside the EXE. Preferences are saved in lib/settings.json. Downloaded dependency versions and the active version pointer live under lib.
 
@@ -90,7 +90,7 @@ The Rust code implements the GUI, worker lifecycle, measurements, dependency man
 
 ## Automated releases
 
-Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 release build. The workflow publishes a standalone EXE, an Inno Setup installer, and SHA256SUMS.txt to a GitHub Release tagged with v0.1 followed by the workflow run number. The application footer displays the matching release version and links to this repository. It uses GITHUB_TOKEN with contents write permission, subject to repository and organization settings. [Release workflow](.github/workflows/release.yml)
+Every branch push triggers formatting checks, Clippy, tests, and a Windows x64 release build. The workflow publishes only an Inno Setup installer to a GitHub Release tagged with v0.1 followed by the workflow run number. The application footer displays the matching release version and links to this repository. It uses GITHUB_TOKEN with contents write permission, subject to repository and organization settings. [Release workflow](.github/workflows/release.yml)
 
 The workflow also supports manual runs from the Actions tab. Release tags and asset filenames use `v0.1.<run_number>`, while the application and installer use the numeric version `0.1.<run_number>`. Application update checks use the embedded build version and this repository's latest release.
 
