@@ -2,9 +2,8 @@
 
 A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely components. The project brings the workflow of Lone's DMA Test Tool into a desktop interface with a persistent device connection, live English logs, dependency updates, and kernel symbol downloads.
 
-![GitHub Release](https://img.shields.io/github/v/release/NaCoLiu/DMASpeedTest?display_name=tag&label=version&color=171717) ![GitHub stars](https://img.shields.io/github/stars/NaCoLiu/DMASpeedTest?style=flat&color=171717)
+![GitHub Release](https://img.shields.io/github/v/release/circumdigital/DMASpeedTest?display_name=tag&label=version&color=171717) ![GitHub stars](https://img.shields.io/github/stars/circumdigital/DMASpeedTest?style=flat&color=171717)
 
-Current version **v0.1.2** · Stars **0**
 
 [简体中文](docs/zh-CN/README.md) · [Документация на русском](docs/ru-RU/README.md)
 
