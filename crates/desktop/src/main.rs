@@ -58,10 +58,10 @@ use ely_core::{
     buttons::{Button, ButtonVariant, IconButton},
     forms::{Choice, Select, Switch},
     layout::ScrollArea,
-    motion::ProgressBar,
+    motion::{Entrance, ProgressBar, Transition},
     primitives::{FocusScope, Icon, IconName},
-    theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, Theme},
-    typography::Caption,
+    theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, TextSize, Theme},
+    typography::{AnimatedNumber, Caption},
 };
 use i18n::{Locale, Message};
 use runtime::{AppRelease, Installed, Preferences, Progress, Runtime};
@@ -173,6 +173,7 @@ struct Dashboard {
     worker: Option<std::thread::JoinHandle<()>>,
     connected: bool,
     startup: Option<Startup>,
+    page_revision: u64,
     first_frame: bool,
     connection_pending: bool,
     active_dll: Option<std::path::PathBuf>,
@@ -217,6 +218,7 @@ impl Dashboard {
             worker: None,
             connected: false,
             startup: Some(Startup::Resources),
+            page_revision: 0,
             first_frame: true,
             connection_pending: false,
             active_dll: None,
@@ -605,6 +607,7 @@ impl Dashboard {
                             .variant(ButtonVariant::Ghost)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.settings = false;
+                                this.page_revision += 1;
                                 cx.notify();
                             })),
                     )
@@ -1071,41 +1074,34 @@ fn dashboard_card(cx: &App) -> gpui::Div {
         .bg(palette.surface)
 }
 
-fn metric(mode: Mode, stats: Option<&Stats>, locale: Locale, cx: &App) -> gpui::Div {
+fn metric(mode: Mode, stats: Option<&Stats>, locale: Locale, cx: &App) -> impl IntoElement {
     let palette = &cx.theme().colors;
     let (title, value, unit) = match mode {
         Mode::Speed => (
             "speed_short",
-            stats.and_then(speed_average).map(|value| {
-                let digits = format!("{value:.0}");
-                let first = digits.len() % 3;
-                let (prefix, rest) = digits.split_at(first);
-                std::iter::once(prefix)
-                    .chain(
-                        rest.as_bytes()
-                            .chunks(3)
-                            .map(|group| std::str::from_utf8(group).unwrap_or_default()),
-                    )
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            }),
+            stats.and_then(speed_average),
             locale.text("unit_pages"),
         ),
         Mode::Throughput => (
             "scatter_short",
             stats
                 .filter(|stats| stats.elapsed > Duration::ZERO)
-                .map(|stats| format!("{:.2}", stats.mb_per_sec())),
+                .map(|stats| stats.mb_per_sec()),
             "MB/s",
         ),
         Mode::Stress => (
             "stress_short",
             stats
                 .filter(|stats| !stats.max_batch_time.is_zero())
-                .map(|stats| format!("{:.1}", stats.max_batch_time.as_secs_f64() * 1000.0)),
+                .map(|stats| stats.max_batch_time.as_secs_f64() * 1000.0),
             "ms",
         ),
+        Mode::Full => unreachable!(),
+    };
+    let (number_id, decimals): (u32, usize) = match mode {
+        Mode::Speed => (0, 0),
+        Mode::Throughput => (1, 2),
+        Mode::Stress => (2, 1),
         Mode::Full => unreachable!(),
     };
     let details = stats.map_or_else(
@@ -1130,6 +1126,23 @@ fn metric(mode: Mode, stats: Option<&Stats>, locale: Locale, cx: &App) -> gpui::
             ),
         },
     );
+    let number = value.map_or_else(
+        || div().text_size(px(28.0)).line_height(px(34.0)).child("—"),
+        |value| {
+            div()
+                .h(px(34.0))
+                .flex()
+                .items_baseline()
+                .gap_1()
+                .child(
+                    AnimatedNumber::new(("metric-value", number_id), value)
+                        .decimals(decimals)
+                        .size(TextSize::Xxl)
+                        .color(palette.fg),
+                )
+                .child(div().text_xs().text_color(palette.fg_muted).child(unit))
+        },
+    );
     dashboard_card(cx)
         .bg(palette.overlay)
         .justify_between()
@@ -1142,20 +1155,7 @@ fn metric(mode: Mode, stats: Option<&Stats>, locale: Locale, cx: &App) -> gpui::
                 .text_color(palette.fg_muted)
                 .child(locale.text(title).to_uppercase()),
         )
-        .child(
-            div()
-                .flex()
-                .items_baseline()
-                .gap_1()
-                .child(
-                    div()
-                        .text_size(px(28.0))
-                        .line_height(px(34.0))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child(value.unwrap_or_else(|| "—".into())),
-                )
-                .child(div().text_xs().text_color(palette.fg_muted).child(unit)),
-        )
+        .child(div().flex().items_baseline().gap_1().child(number))
         .child(
             div()
                 .text_size(px(13.0))
@@ -1703,6 +1703,7 @@ impl Render for Dashboard {
                                     }))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.settings = !this.settings;
+                                        this.page_revision += 1;
                                         cx.notify();
                                     })),
                             )
@@ -1727,7 +1728,11 @@ impl Render for Dashboard {
                             ),
                     ),
             )
-            .child(content)
+            .child(
+                Transition::new(("dashboard-page", self.page_revision), true)
+                    .entrance(Entrance::Rise)
+                    .child(content),
+            )
             .children(self.pending_installer.as_ref().map(|_| {
                 let message = locale.text("app_update_confirm");
                 let confirm = Button::new("install-app-update", locale.text("install_update"))
