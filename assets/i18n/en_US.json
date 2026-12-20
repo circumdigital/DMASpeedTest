@@ -95,5 +95,19 @@
   "language_description": "Switch interface language live. Saved to lib/settings.json.",
   "dependencies_title": "MemProcFS Dependencies",
   "passed_count": "Passed",
-  "failed_count": "Failed"
+  "failed_count": "Failed",
+  "auto_app_update": "Check for application updates at startup",
+  "application_update": "DMA Speed Test updates",
+  "check_app_update": "Check for updates",
+  "app_update_ready": "No update check performed",
+  "app_update_checking": "Checking for application updates…",
+  "app_update_current": "You are using the latest version.",
+  "app_update_downloading": "Downloading version {version}…",
+  "app_update_downloading_progress": "Downloading update · {percent}%",
+  "app_update_available": "Application update downloaded",
+  "app_update_confirm": "Exit DMA Speed Test and start the installer now?",
+  "install_update": "Exit and install",
+  "update_later": "Later",
+  "app_update_later": "Update downloaded. Install it from Settings when ready.",
+  "app_update_failed": "Application update failed: {error}"
 }

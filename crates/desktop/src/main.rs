@@ -63,7 +63,7 @@ use ely_core::{
     typography::Caption,
 };
 use i18n::{Locale, Message};
-use runtime::{Installed, Preferences, Progress, Runtime};
+use runtime::{AppRelease, Installed, Preferences, Progress, Runtime};
 
 enum UpdateEvent {
     Progress(Progress),
@@ -78,6 +78,15 @@ enum Event {
     SymbolsReady(Result<bool, String>),
     Stats(Stats),
     Done(Result<bool, String>),
+}
+
+enum AppUpdateEvent {
+    Checking,
+    Available(AppRelease),
+    Downloading { received: u64, total: u64 },
+    Ready(std::path::PathBuf),
+    UpToDate,
+    Failed(String),
 }
 
 enum Startup {
@@ -154,6 +163,9 @@ struct Dashboard {
     update_status: Message,
     update_progress: Option<f32>,
     updating: bool,
+    app_updating: bool,
+    app_update_status: Message,
+    pending_installer: Option<std::path::PathBuf>,
     focus: FocusHandle,
     stop: Option<Arc<AtomicBool>>,
     commands: Option<mpsc::Sender<TestRequest>>,
@@ -218,6 +230,9 @@ impl Dashboard {
             update_status: Message::Text("ready"),
             update_progress: None,
             updating: false,
+            app_updating: false,
+            app_update_status: Message::Text("app_update_ready"),
+            pending_installer: None,
             focus: cx.focus_handle(),
         };
         cx.on_app_quit(|this, _| {
@@ -241,7 +256,113 @@ impl Dashboard {
             }
             self.update_dependencies(cx);
         }
+        if self.runtime.is_some() && self.preferences.auto_app_update {
+            self.check_app_update(cx);
+        }
         cx.notify();
+    }
+
+    fn check_app_update(&mut self, cx: &mut Context<Self>) {
+        if self.app_updating || self.updating || self.runtime.is_none() {
+            return;
+        }
+        self.app_updating = true;
+        self.app_update_status = Message::Text("app_update_checking");
+        let runtime = self.runtime.clone().unwrap();
+        let (tx, rx) = mpsc::channel();
+        if let Err(error) = std::thread::Builder::new()
+            .name("application-update".into())
+            .spawn(move || {
+                let _ = tx.send(AppUpdateEvent::Checking);
+                match runtime.check_app_update() {
+                    Ok(None) => {
+                        let _ = tx.send(AppUpdateEvent::UpToDate);
+                    }
+                    Ok(Some(release)) => {
+                        if tx.send(AppUpdateEvent::Available(release.clone())).is_err() {
+                            return;
+                        }
+                        let result = runtime.download_app_update(&release, |received, total| {
+                            let _ = tx.send(AppUpdateEvent::Downloading { received, total });
+                        });
+                        match result {
+                            Ok(path) => {
+                                let _ = tx.send(AppUpdateEvent::Ready(path));
+                            }
+                            Err(error) => {
+                                let _ = tx.send(AppUpdateEvent::Failed(error.to_string()));
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        let _ = tx.send(AppUpdateEvent::Failed(error.to_string()));
+                    }
+                }
+            })
+        {
+            self.app_updating = false;
+            self.app_update_status =
+                Message::Value("app_update_failed", "error", error.to_string());
+            cx.notify();
+            return;
+        }
+        cx.notify();
+        let timer = cx.background_executor().clone();
+        cx.spawn(async move |view, cx| {
+            loop {
+                timer.timer(Duration::from_millis(80)).await;
+                let keep_running = view
+                    .update(cx, |this, cx| {
+                        let mut changed = false;
+                        while let Ok(event) = rx.try_recv() {
+                            changed = true;
+                            match event {
+                                AppUpdateEvent::Checking => {
+                                    this.app_update_status = Message::Text("app_update_checking")
+                                }
+                                AppUpdateEvent::Available(release) => {
+                                    this.app_update_status = Message::Value(
+                                        "app_update_downloading",
+                                        "version",
+                                        release.version,
+                                    );
+                                }
+                                AppUpdateEvent::Downloading { received, total } => {
+                                    let percent = received as f64 / total.max(1) as f64 * 100.0;
+                                    this.app_update_status = Message::Value(
+                                        "app_update_downloading_progress",
+                                        "percent",
+                                        format!("{percent:.0}"),
+                                    );
+                                }
+                                AppUpdateEvent::Ready(path) => {
+                                    this.pending_installer = Some(path);
+                                    this.app_updating = false;
+                                    this.app_update_status = Message::Text("app_update_confirm");
+                                }
+                                AppUpdateEvent::UpToDate => {
+                                    this.app_updating = false;
+                                    this.app_update_status = Message::Text("app_update_current");
+                                }
+                                AppUpdateEvent::Failed(error) => {
+                                    this.app_updating = false;
+                                    this.app_update_status =
+                                        Message::Value("app_update_failed", "error", error);
+                                }
+                            }
+                        }
+                        if changed {
+                            cx.notify();
+                        }
+                        this.app_updating
+                    })
+                    .unwrap_or(false);
+                if !keep_running {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn update_dependencies(&mut self, cx: &mut Context<Self>) {
@@ -392,6 +513,22 @@ impl Dashboard {
             }
             cx.notify();
         });
+        let app_update_change = cx.listener(|this, on, _, cx| {
+            let preferences = Preferences {
+                auto_app_update: *on,
+                ..this.preferences.clone()
+            };
+            if let Some(runtime) = &this.runtime {
+                match runtime.save_preferences(&preferences) {
+                    Ok(()) => this.preferences = preferences,
+                    Err(error) => {
+                        this.update_status =
+                            Message::Value("settings_save_failed", "error", error.to_string())
+                    }
+                }
+            }
+            cx.notify();
+        });
         let language_buttons =
             div()
                 .grid()
@@ -520,6 +657,45 @@ impl Dashboard {
                                     .on_change(move |on, window, app| change(&on, window, app)),
                             ),
                     )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().child(locale.text("auto_app_update")))
+                            .child(
+                                Switch::new("startup-app-update", self.preferences.auto_app_update)
+                                    .label(locale.text("auto_app_update"))
+                                    .disabled(self.runtime.is_none())
+                                    .on_change(move |on, window, app| {
+                                        app_update_change(&on, window, app)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().child(locale.text("application_update")))
+                            .child(
+                                Button::new("check-app-update", locale.text("check_app_update"))
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ControlSize::Sm)
+                                    .loading(self.app_updating)
+                                    .disabled(
+                                        self.runtime.is_none()
+                                            || self.app_updating
+                                            || self.updating,
+                                    )
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.check_app_update(cx)),
+                                    ),
+                            ),
+                    )
+                    .child(wrapped_caption(self.app_update_status.render(locale)))
                     .child(
                         div()
                             .flex()
@@ -1536,6 +1712,63 @@ impl Render for Dashboard {
                     ),
             )
             .child(content)
+            .children(self.pending_installer.as_ref().map(|_| {
+                let message = locale.text("app_update_confirm");
+                let confirm = Button::new("install-app-update", locale.text("install_update"))
+                    .primary()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let Some(installer) = &this.pending_installer else {
+                            return;
+                        };
+                        match std::process::Command::new(installer).spawn() {
+                            Ok(_) => window.remove_window(),
+                            Err(error) => {
+                                this.app_update_status =
+                                    Message::Value("app_update_failed", "error", error.to_string());
+                                this.pending_installer = None;
+                                cx.notify();
+                            }
+                        }
+                    }));
+                let cancel = Button::new("cancel-app-update", locale.text("update_later"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.pending_installer = None;
+                        this.app_update_status = Message::Text("app_update_later");
+                        cx.notify();
+                    }));
+                div()
+                    .id("app-update-dialog-backdrop")
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .bg(gpui::rgba(0x000000a6))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p_4()
+                    .child(
+                        dashboard_card(cx)
+                            .w_full()
+                            .max_w(px(430.0))
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_size(px(16.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(locale.text("app_update_available")),
+                            )
+                            .child(wrapped_caption(message))
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .gap_2()
+                                    .child(cancel)
+                                    .child(confirm),
+                            ),
+                    )
+            }))
             .children(self.startup.as_ref().map(|startup| {
                 let (description, progress) =
                     startup.display(locale, &self.update_status, self.update_progress);

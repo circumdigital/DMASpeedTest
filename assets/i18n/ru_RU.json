@@ -95,5 +95,19 @@
   "language_description": "Мгновенное переключение языка. Сохраняется в lib/settings.json.",
   "dependencies_title": "Зависимости MemProcFS",
   "passed_count": "Успешно",
-  "failed_count": "Ошибки"
+  "failed_count": "Ошибки",
+  "auto_app_update": "Проверять обновления приложения при запуске",
+  "application_update": "Обновление DMA Speed Test",
+  "check_app_update": "Проверить обновления",
+  "app_update_ready": "Проверка обновлений ещё не выполнялась",
+  "app_update_checking": "Проверка обновлений приложения…",
+  "app_update_current": "Установлена последняя версия.",
+  "app_update_downloading": "Загрузка версии {version}…",
+  "app_update_downloading_progress": "Загрузка обновления · {percent}%",
+  "app_update_available": "Обновление приложения загружено",
+  "app_update_confirm": "Закрыть DMA Speed Test и запустить установщик?",
+  "install_update": "Выйти и установить",
+  "update_later": "Позже",
+  "app_update_later": "Обновление загружено. Его можно установить позже в настройках.",
+  "app_update_failed": "Не удалось обновить приложение: {error}"
 }

@@ -12,6 +12,7 @@ use std::{
 
 const REPO: &str = "https://github.com/ufrisk/MemProcFS/releases/download/";
 const API: &str = "https://api.github.com/repos/ufrisk/MemProcFS/releases/latest";
+const APP_API: &str = "https://api.github.com/repos/NaCoLiu/DMASpeedTest/releases/latest";
 const REQUIRED: &[&str] = &[
     "leechcore.dll",
     "leechcore_driver.dll",
@@ -40,7 +41,16 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 #[serde(default)]
 pub struct Preferences {
     pub auto_update: bool,
+    pub auto_app_update: bool,
     pub locale: crate::i18n::Locale,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppRelease {
+    pub version: String,
+    pub installer_url: String,
+    pub size: u64,
+    pub digest: String,
 }
 
 #[derive(Clone)]
@@ -108,6 +118,125 @@ impl Runtime {
 
     pub fn save_preferences(&self, value: &Preferences) -> Result<()> {
         write_json(&self.root, "settings.json", value)
+    }
+
+    pub fn check_app_update(&self) -> Result<Option<AppRelease>> {
+        let client = Client::builder()
+            .user_agent(concat!("dma-speed-test/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(90))
+            .https_only(true)
+            .build()?;
+        let latest: serde_json::Value = client
+            .get(APP_API)
+            .header(header::ACCEPT, "application/vnd.github+json")
+            .send()?
+            .error_for_status()?
+            .json()?;
+        let version = latest["tag_name"]
+            .as_str()
+            .and_then(|tag| tag.strip_prefix('v'))
+            .ok_or("Latest application release has no version tag")?;
+        let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))?;
+        let latest_version = semver::Version::parse(version)?;
+        if latest_version <= current {
+            return Ok(None);
+        }
+        let asset = latest["assets"]
+            .as_array()
+            .and_then(|assets| {
+                assets.iter().find(|asset| {
+                    asset["name"] == format!("dma-speed-test-v{version}-windows-x64-setup.exe")
+                })
+            })
+            .ok_or("Latest release is missing its Windows x64 installer")?;
+        let name = asset["name"].as_str().ok_or("Invalid installer name")?;
+        let size = asset["size"].as_u64().ok_or("Invalid installer size")?;
+        let browser_download_url = asset["browser_download_url"]
+            .as_str()
+            .ok_or("Invalid installer URL")?;
+        let expected_url =
+            format!("https://github.com/NaCoLiu/DMASpeedTest/releases/download/v{version}/{name}");
+        if size == 0 || size > MAX_FILE || browser_download_url != expected_url {
+            return Err("Unexpected installer URL or size".into());
+        }
+        let digest = asset["digest"]
+            .as_str()
+            .and_then(|digest| digest.strip_prefix("sha256:"))
+            .filter(|digest| {
+                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            .ok_or("Installer release asset has no valid SHA-256 digest")?
+            .to_ascii_lowercase();
+        Ok(Some(AppRelease {
+            version: version.to_owned(),
+            installer_url: browser_download_url.to_owned(),
+            size,
+            digest,
+        }))
+    }
+
+    pub fn download_app_update(
+        &self,
+        release: &AppRelease,
+        progress: impl Fn(u64, u64) + Sync + Send,
+    ) -> Result<PathBuf> {
+        let client = Client::builder()
+            .user_agent(concat!("dma-speed-test/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(90))
+            .https_only(true)
+            .build()?;
+        let received = AtomicU64::new(0);
+        let parallel = thread::scope(|scope| {
+            let chunk = release.size.div_ceil(4);
+            let mut workers = Vec::new();
+            for start in (0..release.size).step_by(chunk as usize) {
+                let end = (start + chunk).min(release.size) - 1;
+                let received = &received;
+                let url = &release.installer_url;
+                let client = client.clone();
+                let progress = &progress;
+                workers.push(scope.spawn(move || -> Result<Vec<u8>> {
+                    let response = client
+                        .get(url)
+                        .header(header::RANGE, format!("bytes={start}-{end}"))
+                        .send()?;
+                    let expected = format!("bytes {start}-{end}/{}", release.size);
+                    if response.status() != StatusCode::PARTIAL_CONTENT
+                        || response
+                            .headers()
+                            .get(header::CONTENT_RANGE)
+                            .and_then(|value| value.to_str().ok())
+                            != Some(&expected)
+                    {
+                        return Err("Installer server did not honor byte ranges".into());
+                    }
+                    read_app_chunk(response, end - start + 1, release.size, received, &progress)
+                }));
+            }
+            let mut parts = Vec::new();
+            for worker in workers {
+                parts.push(
+                    worker
+                        .join()
+                        .map_err(|_| "Installer download worker failed")??,
+                );
+            }
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(parts.concat())
+        })?;
+        if format!("{:x}", Sha256::digest(&parallel)) != release.digest {
+            return Err("Downloaded application installer failed SHA-256 verification".into());
+        }
+        fs::create_dir_all(&self.root)?;
+        let path = self
+            .root
+            .join(format!("dma-speed-test-v{}-setup.exe", release.version));
+        let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
+        file.write_all(&parallel)?;
+        file.as_file().sync_all()?;
+        file.persist(&path)?;
+        Ok(path)
     }
 
     pub fn installed(&self) -> Option<Installed> {
@@ -404,6 +533,33 @@ fn read_body(
     }
     if bytes.len() as u64 != length {
         return Err("The download is incomplete".into());
+    }
+    Ok(bytes)
+}
+
+fn read_app_chunk(
+    mut response: impl Read,
+    length: u64,
+    total: u64,
+    received: &AtomicU64,
+    progress: &impl Fn(u64, u64),
+) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(length as usize);
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let read = response.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        if bytes.len() as u64 + read as u64 > length {
+            return Err("Installer download exceeded its expected range".into());
+        }
+        bytes.extend_from_slice(&buffer[..read]);
+        let downloaded = received.fetch_add(read as u64, Ordering::Relaxed) + read as u64;
+        progress(downloaded, total);
+    }
+    if bytes.len() as u64 != length {
+        return Err("Installer download is incomplete".into());
     }
     Ok(bytes)
 }

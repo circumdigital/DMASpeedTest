@@ -187,6 +187,7 @@ mod tests {
             let settings = Preferences {
                 locale,
                 auto_update: true,
+                auto_app_update: false,
             };
             let json = serde_json::to_string(&settings).unwrap();
             let restored: Preferences = serde_json::from_str(&json).unwrap();

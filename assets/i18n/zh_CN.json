@@ -95,5 +95,19 @@
   "language_description": "实时切换界面语言，配置保存至 lib/settings.json。",
   "dependencies_title": "MemProcFS 依赖组件",
   "passed_count": "成功",
-  "failed_count": "失败"
+  "failed_count": "失败",
+  "auto_app_update": "启动时自动检查软件更新",
+  "application_update": "DMA Speed Test 软件更新",
+  "check_app_update": "检查更新",
+  "app_update_ready": "尚未检查软件更新",
+  "app_update_checking": "正在检查软件更新…",
+  "app_update_current": "当前已是最新版本。",
+  "app_update_downloading": "正在下载版本 {version}…",
+  "app_update_downloading_progress": "正在下载更新 · {percent}%",
+  "app_update_available": "软件更新已下载",
+  "app_update_confirm": "现在退出 DMA Speed Test 并启动安装程序吗？",
+  "install_update": "退出并安装",
+  "update_later": "稍后",
+  "app_update_later": "更新已下载，可稍后在设置中安装。",
+  "app_update_failed": "软件更新失败：{error}"
 }

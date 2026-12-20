@@ -994,6 +994,7 @@ dependencies = [
  "libloading 0.9.1",
  "raw-window-handle",
  "reqwest",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
