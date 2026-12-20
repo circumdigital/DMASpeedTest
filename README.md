@@ -6,7 +6,7 @@ A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely component
 
 Current version **v0.1.2** · Stars **0**
 
-[Simplified Chinese documentation](docs/zh-CN/README.md) · [Russian documentation](docs/ru-RU/README.md)
+[简体中文](docs/zh-CN/README.md) · [Документация на русском](docs/ru-RU/README.md)
 
 ## Preview
 

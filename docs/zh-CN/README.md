@@ -2,13 +2,14 @@
 
 基于 Rust、GPUI 和 Ely 组件开发的 Windows x64 DMA 测速工具。项目参考 Lone's DMA Test Tool 的测试流程，将命令行操作改为桌面界面，加入持久设备连接、英文日志、依赖更新和内核符号下载。
 
-[English](../../README.md) · [简体中文文档](README.md) · [俄语文档](../ru-RU/README.md)
+
+
+[English](../../README.md) · [简体中文](../zh-CN/README.md) · [Документация на русском](../ru-RU/README.md)
 
 ## 界面预览
 
-![简体中文首页](../images/overview-zh-CN.png)
+![preview](../../preview.png)
 
-[英文首页](../images/overview-en-US.png) · [俄语首页](../images/overview-ru-RU.png)
 
 截图来自实际运行的程序，显示 DMA 初始化和符号缓存检查完成后的状态。运行测试后，指标区域显示测量数据。
 
