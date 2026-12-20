@@ -1,5 +1,5 @@
 #define AppName "DMA Speed Test"
-#define AppVersion APP_VERSION
+#define AppVersion GetEnv("APP_VERSION")
 #define AppPublisher "NaCoLiu"
 #define AppURL "https://github.com/NaCoLiu/DMASpeedTest"
 #define AppExeName "dma-speed-test.exe"

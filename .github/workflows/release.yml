@@ -55,13 +55,15 @@ jobs:
 
       - name: Package release
         id: package
+        env:
+          APP_VERSION: v0.1.${{ github.run_number }}
         run: |
           $version = "v0.1.${{ github.run_number }}"
           $directory = Join-Path $PWD 'dist'
           New-Item -ItemType Directory -Path $directory -Force | Out-Null
           $executable = Join-Path $directory "dma-speed-test-$version-windows-x64.exe"
           Copy-Item -LiteralPath 'target/release/dma-speed-test.exe' -Destination $executable
-          iscc "/DAPP_VERSION=`"$version`"" installer.iss
+          iscc installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
           $setup = Join-Path $directory "dma-speed-test-$version-windows-x64-setup.exe"
