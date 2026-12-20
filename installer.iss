@@ -1,7 +1,7 @@
 #define AppName "DMA Speed Test"
 #define AppVersion GetEnv("APP_VERSION")
 #define AppPublisher "NaCoLiu"
-#define AppURL "https://github.com/NaCoLiu/DMASpeedTest"
+#define AppURL "https://github.com/circumdigital/DMASpeedTest"
 #define AppExeName "dma-speed-test.exe"
 
 [Setup]
@@ -18,7 +18,7 @@ AllowNoIcons=yes
 ArchitecturesInstallIn64BitMode=x64
 ArchitecturesAllowed=x64
 OutputDir=dist
-OutputBaseFilename=dma-speed-test-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=dma-speed-test-v{#AppVersion}-windows-x64-setup
 SetupIconFile=assets\images\logo.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2

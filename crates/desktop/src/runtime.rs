@@ -12,7 +12,7 @@ use std::{
 
 const REPO: &str = "https://github.com/ufrisk/MemProcFS/releases/download/";
 const API: &str = "https://api.github.com/repos/ufrisk/MemProcFS/releases/latest";
-const APP_API: &str = "https://api.github.com/repos/NaCoLiu/DMASpeedTest/releases/latest";
+const APP_API: &str = "https://api.github.com/repos/circumdigital/DMASpeedTest/releases/latest";
 const REQUIRED: &[&str] = &[
     "leechcore.dll",
     "leechcore_driver.dll",
@@ -137,7 +137,7 @@ impl Runtime {
             .as_str()
             .and_then(|tag| tag.strip_prefix('v'))
             .ok_or("Latest application release has no version tag")?;
-        let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))?;
+        let current = semver::Version::parse(crate::APP_VERSION)?;
         let latest_version = semver::Version::parse(version)?;
         if latest_version <= current {
             return Ok(None);
@@ -155,8 +155,9 @@ impl Runtime {
         let browser_download_url = asset["browser_download_url"]
             .as_str()
             .ok_or("Invalid installer URL")?;
-        let expected_url =
-            format!("https://github.com/NaCoLiu/DMASpeedTest/releases/download/v{version}/{name}");
+        let expected_url = format!(
+            "https://github.com/circumdigital/DMASpeedTest/releases/download/v{version}/{name}"
+        );
         if size == 0 || size > MAX_FILE || browser_download_url != expected_url {
             return Err("Unexpected installer URL or size".into());
         }

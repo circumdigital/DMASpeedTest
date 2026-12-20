@@ -1327,7 +1327,7 @@ impl Dashboard {
                     .text_color(cx.theme().colors.fg)
                     .cursor_pointer()
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
-                        cx.open_url("https://github.com/NaCoLiu/DMASpeedTest")
+                        cx.open_url("https://github.com/circumdigital/DMASpeedTest")
                     })
                     .child(version),
             )

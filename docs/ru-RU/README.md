@@ -25,9 +25,13 @@
 
 ## Сборка и запуск
 
+Установщик Windows x64 (`*-setup.exe`) и отдельный EXE доступны в последнем выпуске. Контрольные суммы находятся в `SHA256SUMS.txt`. [Последний выпуск](https://github.com/circumdigital/DMASpeedTest/releases/latest)
+
 Требуются Windows x64, Rust 1.100.1, средства сборки Visual Studio C++ и Windows SDK. Для измерений необходимы совместимое устройство DMA и установленный драйвер.
 
 ```powershell
+git clone https://github.com/circumdigital/DMASpeedTest.git
+cd DMASpeedTest
 cargo build --release --locked
 ./target/release/dma-speed-test.exe
 ```
@@ -73,7 +77,7 @@ crates/bench отвечает за соединение, физическое ч
 
 ## Автоматические выпуски
 
-Каждый push ветки запускает проверку форматирования, Clippy, тесты и release-сборку Windows x64. Процесс публикует EXE и SHA256SUMS.txt с тегом v0.1 и номером запуска. Используется GITHUB_TOKEN с правом записи contents, которое должна разрешать политика репозитория или организации. [Рабочий процесс](../../.github/workflows/release.yml)
+Каждый push ветки запускает проверку форматирования, Clippy, тесты и release-сборку Windows x64. Процесс публикует отдельный EXE, установщик Inno Setup и SHA256SUMS.txt. Ручной запуск доступен на вкладке Actions. Теги и имена файлов используют `v0.1.<run_number>`, приложение и установщик используют числовую версию `0.1.<run_number>`. Проверка обновлений сравнивает встроенную версию сборки с последним выпуском текущего репозитория. Используется GITHUB_TOKEN с правом записи contents, которое должна разрешать политика репозитория или организации. [Рабочий процесс](../../.github/workflows/release.yml)
 
 ## Источники
 
