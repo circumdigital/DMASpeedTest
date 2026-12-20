@@ -552,6 +552,7 @@ impl Dashboard {
                                 )
                                 .name(locale.text(label))
                                 .full_width()
+                                .size(ControlSize::Sm)
                                 .variant(if language == locale {
                                     ButtonVariant::Primary
                                 } else {
@@ -580,8 +581,8 @@ impl Dashboard {
                 );
         let heading = |label| {
             div()
-                .text_size(px(13.0))
-                .line_height(px(18.0))
+                .text_size(px(14.0))
+                .line_height(px(20.0))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .child(label)
         };
@@ -617,7 +618,7 @@ impl Dashboard {
             .child(
                 dashboard_card(cx)
                     .bg(palette.overlay)
-                    .gap_2()
+                    .gap_3()
                     .child(
                         div()
                             .child(heading(locale.text("language")))
@@ -635,11 +636,7 @@ impl Dashboard {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(
-                                div()
-                                    .child(heading(locale.text("dependencies_title")))
-                                    .child(wrapped_caption(locale.text("dependencies_title"))),
-                            )
+                            .child(div().child(heading(locale.text("dependencies_title"))))
                             .child(refresh),
                     )
                     .child(
@@ -647,40 +644,42 @@ impl Dashboard {
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap_2()
-                            .pt_2()
-                            .border_t_1()
-                            .border_color(palette.border)
+                            .gap_3()
+                            .py_1()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(13.0))
+                                    .line_height(px(19.0))
+                                    .child(locale.text("auto_update")),
+                            )
                             .child(
                                 Switch::new("startup-update", self.preferences.auto_update)
-                                    .label(locale.text("auto_update"))
+                                    .name(locale.text("auto_update"))
                                     .disabled(self.runtime.is_none())
                                     .on_change(move |on, window, app| change(&on, window, app)),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(div().child(locale.text("auto_app_update")))
-                            .child(
-                                Switch::new("startup-app-update", self.preferences.auto_app_update)
-                                    .label(locale.text("auto_app_update"))
-                                    .disabled(self.runtime.is_none())
-                                    .on_change(move |on, window, app| {
-                                        app_update_change(&on, window, app)
-                                    }),
-                            ),
+                    .when(
+                        self.updating || matches!(self.update_status, Message::Value(_, _, _)),
+                        |card| card.child(wrapped_caption(self.update_status.render(locale))),
                     )
+                    .when_some(self.update_progress, |card, ratio| {
+                        card.child(ProgressBar::new("download-progress", ratio))
+                    }),
+            )
+            .child(
+                dashboard_card(cx)
+                    .bg(palette.overlay)
+                    .gap_3()
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap_2()
-                            .child(div().child(locale.text("application_update")))
+                            .gap_3()
+                            .child(heading(locale.text("application_update")))
                             .child(
                                 Button::new("check-app-update", locale.text("check_app_update"))
                                     .variant(ButtonVariant::Secondary)
@@ -696,23 +695,49 @@ impl Dashboard {
                                     ),
                             ),
                     )
-                    .child(wrapped_caption(self.app_update_status.render(locale)))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap_2()
-                            .child(div().child(locale.text("fpga_algorithm")))
-                            .child(div().w(px(190.0)).child(self.algorithm_select(cx))),
+                            .gap_3()
+                            .py_1()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(13.0))
+                                    .line_height(px(19.0))
+                                    .child(locale.text("auto_app_update")),
+                            )
+                            .child(
+                                Switch::new("startup-app-update", self.preferences.auto_app_update)
+                                    .name(locale.text("auto_app_update"))
+                                    .disabled(self.runtime.is_none())
+                                    .on_change(move |on, window, app| {
+                                        app_update_change(&on, window, app)
+                                    }),
+                            ),
                     )
-                    .when(
-                        self.updating || matches!(self.update_status, Message::Value(_, _, _)),
-                        |card| card.child(wrapped_caption(self.update_status.render(locale))),
-                    )
-                    .when_some(self.update_progress, |card, ratio| {
-                        card.child(ProgressBar::new("download-progress", ratio))
-                    }),
+                    .child(wrapped_caption(self.app_update_status.render(locale))),
+            )
+            .child(
+                dashboard_card(cx).bg(palette.overlay).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(px(13.0))
+                                .line_height(px(19.0))
+                                .child(locale.text("fpga_algorithm")),
+                        )
+                        .child(div().w(px(220.0)).child(self.algorithm_select(cx))),
+                ),
             )
     }
 
