@@ -11,8 +11,9 @@ mod symbols;
 
 use dma_bench::{Algorithm, Mode, Stats};
 use gpui::{
-    App, Bounds, Context, FocusHandle, Image, ImageFormat, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
+    Animation, AnimationExt, App, Bounds, Context, FocusHandle, Image, ImageFormat,
+    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div, img,
+    prelude::*, px, rgb, size,
 };
 use std::{
     sync::{
@@ -58,7 +59,7 @@ use ely_core::{
     buttons::{Button, ButtonVariant, IconButton},
     forms::{Choice, Select, Switch},
     layout::ScrollArea,
-    motion::{Entrance, ProgressBar, Transition},
+    motion::ProgressBar,
     primitives::{FocusScope, Icon, IconName},
     theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, TextSize, Theme},
     typography::{AnimatedNumber, Caption},
@@ -1516,8 +1517,8 @@ impl Dashboard {
         div()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h(px(160.0))
+            .h(px(180.0))
+            .flex_shrink_0()
             .min_w_0()
             .overflow_hidden()
             .relative()
@@ -1729,9 +1730,12 @@ impl Render for Dashboard {
                     ),
             )
             .child(
-                Transition::new(("dashboard-page", self.page_revision), true)
-                    .entrance(Entrance::Rise)
-                    .child(content),
+                content.with_animation(
+                    ("dashboard-page", self.page_revision),
+                    Animation::new(Duration::from_millis(200))
+                        .with_easing(ely_core::motion::ease_out_cubic),
+                    |content, progress| content.opacity(progress).mt(px(-4.0 * (1.0 - progress))),
+                ),
             )
             .children(self.pending_installer.as_ref().map(|_| {
                 let message = locale.text("app_update_confirm");
