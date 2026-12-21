@@ -53,7 +53,7 @@ EXE 内嵌字体、图标和翻译资源。DLL 从 EXE 同目录下的 lib、EXE
 | 下载和安装 | reqwest、多线程分段下载、单连接回退、sha2、zip、tempfile |
 | 配置与国际化 | serde、serde_json、sys-locale 0.3.2、内嵌 JSON 字典 |
 | Windows 集成 | windows-sys、raw-window-handle、Acrylic、实例启动协调 |
-| 资源和发布 | Instrument Sans、Red Hat Text、Red Hat Mono、DingTalk JinBuTi、jf-openhuninn、Baumans、embed-resource、GitHub Actions |
+| 资源和发布 | Inter、Red Hat Text、JetBrains Mono、DingTalk JinBuTi、jf-openhuninn、Baumans、embed-resource、GitHub Actions |
 
 ## 架构
 

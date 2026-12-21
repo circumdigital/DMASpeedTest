@@ -51,7 +51,7 @@ EXE содержит шрифты, значок и переводы. DLL ищу�
 | Загрузка и установка | reqwest, сегментированная загрузка с переходом на одно соединение, sha2, zip, tempfile |
 | Настройки и языки | serde, serde_json, sys-locale 0.3.2, встроенные JSON-каталоги |
 | Windows | windows-sys, raw-window-handle, Acrylic, координация экземпляров |
-| Ресурсы и публикация | Instrument Sans, Red Hat Text, Red Hat Mono, DingTalk JinBuTi, jf-openhuninn, Baumans, embed-resource, GitHub Actions |
+| Ресурсы и публикация | Inter, Red Hat Text, JetBrains Mono, DingTalk JinBuTi, jf-openhuninn, Baumans, embed-resource, GitHub Actions |
 
 ## Архитектура
 

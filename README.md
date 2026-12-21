@@ -52,7 +52,7 @@ Startup loads fonts, opens the GUI, resolves dependencies, connects DMA, and ide
 | Integrity and extraction | sha2, zip, tempfile |
 | Configuration and languages | serde, serde_json, sys-locale 0.3.2, embedded JSON catalogs |
 | Windows integration | windows-sys, raw-window-handle, Acrylic, startup process coordination |
-| Assets and delivery | Instrument Sans, Red Hat Text, Red Hat Mono, DingTalk JinBuTi, jf-openhuninn, Baumans, embed-resource, GitHub Actions |
+| Assets and delivery | Inter, Red Hat Text, JetBrains Mono, DingTalk JinBuTi, jf-openhuninn, Baumans, embed-resource, GitHub Actions |
 
 ## Architecture
 
