@@ -22,7 +22,6 @@
   "language": "Язык интерфейса",
   "language_en_us": "English (US)",
   "language_zh_cn": "简体中文",
-  "language_zh_tw": "繁體中文",
   "mode_full": "Полный тест",
   "mode_speed": "Скорость чтения 4 КиБ",
   "mode_throughput": "Пропускная способность Scatter",

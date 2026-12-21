@@ -6,10 +6,8 @@ type Catalog = HashMap<String, String>;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Locale {
-    #[serde(rename = "zh_CN")]
+    #[serde(rename = "zh_CN", alias = "zh_TW")]
     ZhCn,
-    #[serde(rename = "zh_TW")]
-    ZhTw,
     #[serde(rename = "ru_RU")]
     RuRu,
     #[serde(rename = "en_US", other)]
@@ -26,10 +24,9 @@ impl Default for Locale {
 }
 
 impl Locale {
-    pub const ALL: [(Self, &str); 4] = [
+    pub const ALL: [(Self, &str); 3] = [
         (Self::EnUs, "language_en_us"),
         (Self::ZhCn, "language_zh_cn"),
-        (Self::ZhTw, "language_zh_tw"),
         (Self::RuRu, "language_ru_ru"),
     ];
 
@@ -37,20 +34,7 @@ impl Locale {
         let normalized = tag.trim().replace('_', "-").to_ascii_lowercase();
         let mut subtags = normalized.split('-');
         match subtags.next() {
-            Some("zh") => {
-                let subtags: Vec<_> = subtags.collect();
-                if subtags.contains(&"hant") {
-                    Self::ZhTw
-                } else if subtags.contains(&"hans") {
-                    Self::ZhCn
-                } else if subtags.iter().any(|tag| matches!(*tag, "tw" | "hk" | "mo")) {
-                    Self::ZhTw
-                } else if subtags.iter().any(|tag| matches!(*tag, "cn" | "sg")) {
-                    Self::ZhCn
-                } else {
-                    Self::EnUs
-                }
-            }
+            Some("zh") => Self::ZhCn,
             Some("ru") => Self::RuRu,
             _ => Self::EnUs,
         }
@@ -102,13 +86,11 @@ impl Locale {
 
     fn catalog(self) -> &'static Catalog {
         static ZH_CN: OnceLock<Catalog> = OnceLock::new();
-        static ZH_TW: OnceLock<Catalog> = OnceLock::new();
         static EN_US: OnceLock<Catalog> = OnceLock::new();
         static RU_RU: OnceLock<Catalog> = OnceLock::new();
 
         let (cache, json) = match self {
             Self::ZhCn => (&ZH_CN, include_str!("../../../assets/i18n/zh_CN.json")),
-            Self::ZhTw => (&ZH_TW, include_str!("../../../assets/i18n/zh_TW.json")),
             Self::EnUs => (&EN_US, include_str!("../../../assets/i18n/en_US.json")),
             Self::RuRu => (&RU_RU, include_str!("../../../assets/i18n/ru_RU.json")),
         };
@@ -183,6 +165,11 @@ mod tests {
         let legacy: Preferences = serde_json::from_str(r#"{"auto_update":true}"#).unwrap();
         assert_eq!(legacy.locale, Locale::default());
         assert!(legacy.auto_update);
+        let migrated: Preferences =
+            serde_json::from_str(r#"{"locale":"zh_TW","auto_update":false}"#).unwrap();
+        assert_eq!(migrated.locale, Locale::ZhCn);
+        assert!(!migrated.auto_update);
+        assert_eq!(serde_json::to_value(migrated).unwrap()["locale"], "zh_CN");
         for (locale, _) in Locale::ALL {
             let settings = Preferences {
                 locale,
@@ -203,10 +190,10 @@ mod tests {
             ("zh_SG", Locale::ZhCn),
             ("zh-Hans", Locale::ZhCn),
             ("zh-Hans-TW", Locale::ZhCn),
-            ("zh-TW", Locale::ZhTw),
-            ("zh-HK", Locale::ZhTw),
-            ("zh-MO", Locale::ZhTw),
-            ("zh-Hant-CN", Locale::ZhTw),
+            ("zh-TW", Locale::ZhCn),
+            ("zh-HK", Locale::ZhCn),
+            ("zh-MO", Locale::ZhCn),
+            ("zh-Hant-CN", Locale::ZhCn),
             ("ru-RU", Locale::RuRu),
             ("ru_BY", Locale::RuRu),
             ("en-GB", Locale::EnUs),

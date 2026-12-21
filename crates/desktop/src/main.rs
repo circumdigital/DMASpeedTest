@@ -32,7 +32,7 @@ const DEFAULT_FONT: &str = "DingTalk JinBuTi";
 fn font_for_locale(locale: Locale) -> &'static str {
     match locale {
         Locale::RuRu => "Baumans",
-        Locale::EnUs | Locale::ZhCn | Locale::ZhTw => DEFAULT_FONT,
+        Locale::EnUs | Locale::ZhCn => DEFAULT_FONT,
     }
 }
 
@@ -585,7 +585,6 @@ impl Dashboard {
         let selected_locale = match locale {
             Locale::EnUs => "en",
             Locale::ZhCn => "zh-cn",
-            Locale::ZhTw => "zh-tw",
             Locale::RuRu => "ru",
         };
         let language_control = Locale::ALL
@@ -596,7 +595,6 @@ impl Dashboard {
                     let value = match language {
                         Locale::EnUs => "en",
                         Locale::ZhCn => "zh-cn",
-                        Locale::ZhTw => "zh-tw",
                         Locale::RuRu => "ru",
                     };
                     control.segment(value, locale.text(label), None)
@@ -606,7 +604,6 @@ impl Dashboard {
             .on_change(cx.listener(|this, value: &gpui::SharedString, window, cx| {
                 let language = match value.as_ref() {
                     "zh-cn" => Locale::ZhCn,
-                    "zh-tw" => Locale::ZhTw,
                     "ru" => Locale::RuRu,
                     _ => Locale::EnUs,
                 };

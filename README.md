@@ -19,7 +19,7 @@ A Windows x64 DMA benchmark application built with Rust, GPUI, and Ely component
 - The GUI appears before DMA initialization. A startup overlay displays progress, and a worker thread keeps the connection open until shutdown.
 - Missing dependencies download from official MemProcFS releases. Settings provide separate automatic checks for MemProcFS dependencies and the application itself. Application installers download in parallel, pass SHA-256 verification, and prompt before the app exits to start setup.
 - Target kernel PDB identification and Microsoft Symbol Server downloads use an executable-relative Symbols cache.
-- English, Simplified Chinese, Traditional Chinese, and Russian support live switching. sys-locale selects the initial language, with English as the fallback. Saved preferences take precedence.
+- English, Simplified Chinese, and Russian support live switching. sys-locale selects the initial language, with English as the fallback. Saved preferences take precedence.
 - The fixed 648 × 516 content area has custom window controls and a scrollable log. Windows Acrylic uses a 70% dark tint. Its appearance depends on Windows transparency settings and desktop composition.
 - Starting another instance from the same executable path terminates the previous instance before creating the new GUI.
 
