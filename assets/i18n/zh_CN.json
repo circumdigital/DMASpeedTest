@@ -108,5 +108,19 @@
   "install_update": "退出并安装",
   "update_later": "稍后",
   "app_update_later": "更新已下载，可稍后在设置中安装。",
-  "app_update_failed": "软件更新失败：{error}"
+  "app_update_failed": "软件更新失败：{error}",
+  "lb_title": "排行榜",
+  "lb_refresh": "刷新",
+  "lb_loading": "正在读取排行榜…",
+  "lb_error": "排行榜请求失败，请重试。",
+  "lb_empty": "暂无成绩",
+  "lb_offer": "完整测试 4 KiB 测速成绩 {score} 页/秒，使用设备化名提交到排行榜？",
+  "lb_submit": "提交",
+  "lb_dismiss": "关闭",
+  "lb_saved": "成绩已提交。",
+  "lb_cache": "提交成功，本机记录保存失败。",
+  "lb_device": "无法获取设备标识。",
+  "lb_gateway": "请先配置可信提交服务。",
+  "lb_conflict": "成绩未提高或仍在 30 秒冷却期。",
+  "lb_invalid": "服务端未启用该类型或成绩超出限制。"
 }

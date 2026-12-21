@@ -3,6 +3,7 @@
 #[cfg(windows)]
 mod backdrop;
 mod i18n;
+mod leaderboard;
 mod runtime;
 #[cfg(windows)]
 mod single_instance;
@@ -206,6 +207,7 @@ struct Dashboard {
     installed: Option<Installed>,
     symbol_status: Option<&'static str>,
     settings: bool,
+    board: leaderboard::Board,
     update_status: Message,
     update_progress: Option<f32>,
     updating: bool,
@@ -276,6 +278,7 @@ impl Dashboard {
             status: Message::Text("ready"),
             results: Vec::new(),
             logs: logs.into_iter().map(LogEntry::new).collect(),
+            board: leaderboard::Board::new(runtime.as_ref()),
             runtime,
             preferences,
             installed: None,
@@ -973,6 +976,9 @@ impl Dashboard {
                                                 .results
                                                 .iter()
                                                 .all(|stats| stats.passed > 0 && stats.failed == 0);
+                                            if passed {
+                                                this.board.observe_full(&this.results);
+                                            }
                                             this.log(format!(
                                                 "[i] Overall Test Result: {}",
                                                 if passed { "[OK]" } else { "[FAIL]" }
@@ -1596,7 +1602,9 @@ impl Render for Dashboard {
             after_progress_frame(window, cx, Self::open_connection);
         }
         let palette = cx.theme().colors.clone();
-        let content: gpui::AnyElement = if self.settings {
+        let content: gpui::AnyElement = if self.board.open {
+            self.board_page(cx).into_any_element()
+        } else if self.settings {
             self.settings_page(cx).into_any_element()
         } else {
             let metrics = div().grid().grid_cols(3).flex_shrink_0().gap_3().children(
@@ -1688,6 +1696,14 @@ impl Render for Dashboard {
                     )
                     .child(Badge::new(locale.text(state)).tone(badge_tone).dot())
                     .child(
+                        Button::new("leaderboard", locale.text("lb_title"))
+                            .size(ControlSize::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page_revision += 1;
+                                this.load_board(cx)
+                            })),
+                    )
+                    .child(
                         IconButton::new("settings-toggle", IconName::Settings)
                             .variant(ButtonVariant::Secondary)
                             .size(ControlSize::Sm)
@@ -1697,6 +1713,7 @@ impl Render for Dashboard {
                                 "settings"
                             }))
                             .on_click(cx.listener(|this, _, _, cx| {
+                                this.board.open = false;
                                 this.settings = !this.settings;
                                 this.page_revision += 1;
                                 cx.notify();
@@ -1740,6 +1757,7 @@ impl Render for Dashboard {
                         |page, progress| page.opacity(progress).mt(px(-4.0 * (1.0 - progress))),
                     ),
             )
+            .children(self.board_footer(cx))
             .child(self.status_footer(cx))
             .children(self.pending_installer.as_ref().map(|_| {
                 let message = locale.text("app_update_confirm");

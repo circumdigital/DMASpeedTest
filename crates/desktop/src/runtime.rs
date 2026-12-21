@@ -112,6 +112,12 @@ impl Runtime {
         })
     }
 
+    pub fn submitted_score(&self) -> f64 {
+        read_json(&self.root.join("leaderboard.json")).unwrap_or_default()
+    }
+    pub fn save_submitted_score(&self, score: f64) -> Result<()> {
+        write_json(&self.root, "leaderboard.json", &score)
+    }
     pub fn preferences(&self) -> Preferences {
         read_json(&self.root.join("settings.json")).unwrap_or_default()
     }

@@ -108,5 +108,19 @@
   "install_update": "Exit and install",
   "update_later": "Later",
   "app_update_later": "Update downloaded. Install it from Settings when ready.",
-  "app_update_failed": "Application update failed: {error}"
+  "app_update_failed": "Application update failed: {error}",
+  "lb_title": "Leaderboard",
+  "lb_refresh": "Refresh",
+  "lb_loading": "Loading leaderboard…",
+  "lb_error": "Request failed. Try again.",
+  "lb_empty": "No scores yet",
+  "lb_offer": "Full test 4 KiB speed score {score} pages/s. Submit under your device alias?",
+  "lb_submit": "Submit",
+  "lb_dismiss": "Dismiss",
+  "lb_saved": "Score submitted.",
+  "lb_cache": "Submitted. Local history could not be saved.",
+  "lb_device": "Device identifier unavailable.",
+  "lb_gateway": "Configure the trusted submission service first.",
+  "lb_conflict": "Score did not improve or the 30-second cooldown is active.",
+  "lb_invalid": "Type disabled or score out of range."
 }
