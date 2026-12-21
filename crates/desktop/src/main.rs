@@ -27,16 +27,12 @@ use std::{
 const TEST_SECONDS: [u64; 5] = [10, 30, 60, 300, 600];
 const FULL_SPEED_SECONDS: u64 = 5;
 const FULL_STRESS_SECONDS: u64 = 10;
-const DEFAULT_FONT: &str = "Inter";
-const TRADITIONAL_FONT: &str = "jf-openhuninn-2.1";
-const RUSSIAN_FONT: &str = "Baumans";
+const DEFAULT_FONT: &str = "DingTalk JinBuTi";
 
 fn font_for_locale(locale: Locale) -> &'static str {
     match locale {
-        Locale::ZhTw => TRADITIONAL_FONT,
-        Locale::RuRu => RUSSIAN_FONT,
-        Locale::ZhCn => "DingTalk JinBuTi",
-        Locale::EnUs => DEFAULT_FONT,
+        Locale::RuRu => "Baumans",
+        Locale::EnUs | Locale::ZhCn | Locale::ZhTw => DEFAULT_FONT,
     }
 }
 
@@ -44,7 +40,12 @@ fn apply_locale_font(locale: Locale, cx: &mut App) {
     let family = font_for_locale(locale);
     Theme::update(cx, |theme| {
         theme.font_family = family.into();
-        theme.mono_family = "JetBrains Mono".into();
+        theme.mono_family = if locale == Locale::RuRu {
+            "JetBrains Mono"
+        } else {
+            DEFAULT_FONT
+        }
+        .into();
     });
 }
 const BACKGROUND_OPACITY: f32 = 0.70;
@@ -58,11 +59,11 @@ use ely_core::{
     buttons::{Button, ButtonGroup, ButtonVariant, IconButton, SegmentedControl},
     data_display::{Badge, Tone},
     forms::{Choice, Select, Switch},
-    layout::{Card, CardHeader, ScrollArea},
+    layout::ScrollArea,
     motion::{LoadingOverlay, ProgressBar},
     overlays::Dialog,
     primitives::{FocusScope, Icon, IconName},
-    shell::{StatusBar, StatusBarItem, drag_region},
+    shell::{StatusBar, drag_region},
     theme::{ActiveTheme, ControlSize, IconSize, Mode as ThemeMode, Palette, TextSize, Theme},
     typography::{AnimatedNumber, Caption},
 };
@@ -545,7 +546,7 @@ impl Dashboard {
     fn settings_page(&self, cx: &Context<Self>) -> impl IntoElement {
         let locale = self.preferences.locale;
         let refresh = Button::new("update-now", locale.text("check_update"))
-            .primary()
+            .variant(ButtonVariant::Secondary)
             .loading(self.updating)
             .disabled(self.stop.is_some() || self.runtime.is_none())
             .on_click(cx.listener(|this, _, _, cx| this.update_dependencies(cx)));
@@ -635,49 +636,108 @@ impl Dashboard {
             .flex_shrink_0()
             .gap_2()
             .px_4()
-            .pt_4()
+            .py_4()
+            .border_b_1()
+            .border_color(cx.theme().colors.border)
             .text_size(px(18.))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .child(back)
             .child(locale.text("settings"));
+        let palette = &cx.theme().colors;
+        let card = || {
+            surface(cx)
+                .bg(palette.surface)
+                .p_3()
+                .gap_2()
+                .flex_shrink_0()
+        };
+        let title = |key| {
+            div()
+                .text_size(px(15.))
+                .line_height(px(22.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(locale.text(key))
+        };
+        let note = |value: String| {
+            div()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(palette.fg_muted)
+                .child(value)
+        };
+        let row = || div().flex().items_center().justify_between().gap_3();
+        let toggle_row = |key, toggle: Switch| {
+            row()
+                .pt_2()
+                .border_t_1()
+                .border_color(palette.border)
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .child(locale.text(key)),
+                )
+                .child(toggle.name(locale.text(key)))
+        };
+        let dependency_version = self
+            .installed
+            .as_ref()
+            .and_then(|runtime| runtime.version.as_ref())
+            .map(|version| {
+                locale.format(
+                    "current_version",
+                    &[("version", format!("v{}", version.trim_start_matches('v')))],
+                )
+            })
+            .unwrap_or_else(|| locale.text("local_dll").into());
         let settings_view = div()
             .flex()
             .flex_col()
             .gap_3()
-            .p_4()
-            .text_size(px(13.))
+            .px_4()
+            .pb_4()
             .child(
-                Card::new()
-                    .header(
-                        CardHeader::new(locale.text("language"))
-                            .description(locale.text("language_description")),
+                card()
+                    .child(
+                        div()
+                            .child(title("language"))
+                            .child(note(locale.text("language_description").into())),
                     )
                     .child(language_control),
             )
             .child(
-                Card::new()
-                    .header(CardHeader::new(locale.text("dependencies_title")).action(refresh))
+                card()
                     .child(
+                        row()
+                            .child(
+                                div()
+                                    .child(title("dependencies_title"))
+                                    .child(note(dependency_version)),
+                            )
+                            .child(refresh),
+                    )
+                    .child(toggle_row(
+                        "auto_update",
                         Switch::new("startup-update", self.preferences.auto_update)
-                            .label(locale.text("auto_update"))
                             .disabled(self.runtime.is_none())
                             .on_change(move |on, window, app| change(&on, window, app)),
-                    )
+                    ))
                     .when(
                         self.updating || matches!(self.update_status, Message::Value(_, _, _)),
-                        |card| card.child(wrapped_caption(self.update_status.render(locale))),
+                        |card| card.child(note(self.update_status.render(locale))),
                     )
                     .when_some(self.update_progress, |card, ratio| {
                         card.child(ProgressBar::new("dependency-progress", ratio))
                     }),
             )
             .child(
-                Card::new()
-                    .header(
-                        CardHeader::new(locale.text("application_update")).action(
+                card()
+                    .child(
+                        row().child(title("application_update")).child(
                             Button::new("check-app-update", locale.text("check_app_update"))
                                 .variant(ButtonVariant::Secondary)
-                                .size(ControlSize::Sm)
+                                .size(ControlSize::Md)
                                 .loading(self.app_updating)
                                 .disabled(
                                     self.runtime.is_none() || self.app_updating || self.updating,
@@ -685,17 +745,17 @@ impl Dashboard {
                                 .on_click(cx.listener(|this, _, _, cx| this.check_app_update(cx))),
                         ),
                     )
-                    .child(
+                    .child(toggle_row(
+                        "auto_app_update",
                         Switch::new("startup-app-update", self.preferences.auto_app_update)
-                            .label(locale.text("auto_app_update"))
                             .disabled(self.runtime.is_none())
                             .on_change(move |on, window, app| app_update_change(&on, window, app)),
-                    )
-                    .child(wrapped_caption(self.app_update_status.render(locale))),
+                    ))
+                    .child(note(self.app_update_status.render(locale))),
             )
             .child(
-                Card::new()
-                    .header(CardHeader::new(locale.text("fpga_algorithm")))
+                card()
+                    .child(title("fpga_algorithm"))
                     .child(self.algorithm_select(cx)),
             );
         div()
@@ -1010,7 +1070,6 @@ fn apply_dark_theme(cx: &mut App) {
     palette.sunken = gpui::rgba(0x0c0c0ca6).into();
     palette.overlay = gpui::rgba(0x1f1f1f99).into();
     palette.hover = rgb(0x333333).into();
-    palette.active = rgb(0xe5e5e5).into();
     palette.border = rgb(0x333333).into();
     palette.border_strong = palette.border;
     palette.fg = rgb(0xf5f5f5).into();
@@ -1139,14 +1198,6 @@ fn surface(cx: &App) -> gpui::Div {
         .border_color(cx.theme().colors.border)
         .text_size(px(13.))
         .line_height(px(18.))
-}
-
-fn wrapped_caption(text: impl Into<gpui::SharedString>) -> gpui::Div {
-    div()
-        .w_full()
-        .min_w_0()
-        .whitespace_normal()
-        .child(Caption::new(text))
 }
 
 impl Dashboard {
@@ -1300,23 +1351,27 @@ impl Dashboard {
             .installed
             .as_ref()
             .and_then(|runtime| runtime.version.as_ref())
-            .map(|version| format!("v{version}"))
+            .map(|version| format!("v{}", version.trim_start_matches('v')))
             .unwrap_or_default();
         let locale = self.preferences.locale;
         let symbols = self.symbol_status.unwrap_or("symbol_unavailable");
+        let footer_text = |text: String| {
+            div()
+                .font_family(cx.theme().mono_family.clone())
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(cx.theme().colors.fg_muted)
+                .child(text)
+        };
         StatusBar::new()
-            .left(
-                StatusBarItem::new("runtime-status")
-                    .icon(IconName::HardDrive)
-                    .label(format!("LeechCore · MemProcFS {memprocfs}")),
-            )
-            .right(
-                StatusBarItem::new("symbol-status")
-                    .icon(IconName::CircleCheck)
-                    .label(format!("ntkrnlmp.pdb ({})", locale.text(symbols))),
-            )
-            .font_family(cx.theme().mono_family.clone())
-            .text_size(px(12.))
+            .left(footer_text(format!("LeechCore · MemProcFS {memprocfs}")))
+            .right(footer_text(format!(
+                "ntkrnlmp.pdb ({})",
+                locale.text(symbols)
+            )))
+            .right(div().pl_2().child(footer_text(format!("v{APP_VERSION}"))))
+            .h(px(28.))
+            .flex_shrink_0()
     }
 
     fn progress_panel(&self, cx: &Context<Self>) -> gpui::Div {
@@ -1637,6 +1692,8 @@ impl Render for Dashboard {
                     .child(Badge::new(locale.text(state)).tone(badge_tone).dot())
                     .child(
                         IconButton::new("settings-toggle", IconName::Settings)
+                            .variant(ButtonVariant::Secondary)
+                            .size(ControlSize::Sm)
                             .tooltip(locale.text(if self.settings {
                                 "overview"
                             } else {
@@ -1658,11 +1715,15 @@ impl Render for Dashboard {
                             .border_color(palette.border)
                             .child(
                                 IconButton::new("minimize-window", IconName::Minus)
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ControlSize::Sm)
                                     .tooltip(locale.text("window_minimize"))
                                     .on_click(|_, window, _| window.minimize_window()),
                             )
                             .child(
                                 IconButton::new("close-window", IconName::X)
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ControlSize::Sm)
                                     .tooltip(locale.text("window_close"))
                                     .on_click(|_, window, _| window.remove_window()),
                             ),
@@ -1760,10 +1821,6 @@ fn after_progress_frame(
 
 fn load_fonts(cx: &mut App) -> gpui::Result<()> {
     cx.text_system().add_fonts(vec![
-        std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/Inter.ttf").as_slice()),
-        std::borrow::Cow::Borrowed(
-            include_bytes!("../../../assets/fonts/red-hat-text/RedHatText.ttf").as_slice(),
-        ),
         std::borrow::Cow::Borrowed(
             include_bytes!("../../../assets/fonts/JetBrainsMono.ttf").as_slice(),
         ),
@@ -1778,7 +1835,7 @@ fn load_fonts(cx: &mut App) -> gpui::Result<()> {
         ),
     ])?;
     Theme::update(cx, |theme| {
-        theme.font_family = DEFAULT_FONT.into();
+        theme.font_family = font_for_locale(Locale::default()).into();
         theme.mono_family = "JetBrains Mono".into();
     });
     Ok(())
