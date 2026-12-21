@@ -196,6 +196,7 @@ fn log_time() -> String {
 }
 
 struct Dashboard {
+    logo: Arc<gpui::Image>,
     mode: Mode,
     duration: usize,
     algorithm: usize,
@@ -254,6 +255,10 @@ impl Dashboard {
         cx: &mut Context<Self>,
     ) -> Self {
         let dashboard = Self {
+            logo: Arc::new(gpui::Image::from_bytes(
+                gpui::ImageFormat::Ico,
+                include_bytes!("../../../assets/images/logo.ico").to_vec(),
+            )),
             mode: Mode::Full,
             duration: 0,
             algorithm: 0,
@@ -624,22 +629,23 @@ impl Dashboard {
                 this.page_revision += 1;
                 cx.notify();
             }));
+        let navigation = div()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .gap_2()
+            .px_4()
+            .pt_4()
+            .text_size(px(18.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .child(back)
+            .child(locale.text("settings"));
         let settings_view = div()
             .flex()
             .flex_col()
             .gap_3()
             .p_4()
             .text_size(px(13.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(18.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(back)
-                    .child(locale.text("settings")),
-            )
             .child(
                 Card::new()
                     .header(
@@ -692,11 +698,19 @@ impl Dashboard {
                     .header(CardHeader::new(locale.text("fpga_algorithm")))
                     .child(self.algorithm_select(cx)),
             );
-        ScrollArea::new("settings-scroll")
-            .vertical()
+        div()
+            .flex()
+            .flex_col()
             .flex_1()
             .min_h_0()
-            .child(settings_view)
+            .child(navigation)
+            .child(
+                ScrollArea::new("settings-scroll")
+                    .vertical()
+                    .flex_1()
+                    .min_h_0()
+                    .child(settings_view),
+            )
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -1591,7 +1605,7 @@ impl Render for Dashboard {
             .overflow_hidden()
             .text_color(palette.fg)
             .child(
-                drag_region("app-title-bar", window, cx)
+                div()
                     .flex()
                     .items_center()
                     .px_4()
@@ -1602,22 +1616,23 @@ impl Render for Dashboard {
                     .border_b_1()
                     .border_color(palette.border)
                     .child(
-                        div()
+                        drag_region("title-drag-region", window, cx)
                             .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(24.))
-                            .rounded(px(4.))
-                            .bg(palette.accent)
-                            .text_color(palette.on_accent)
-                            .child(Icon::new(IconName::Cpu).size(IconSize::Sm)),
-                    )
-                    .child(
-                        div()
                             .flex_1()
-                            .text_size(px(15.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(locale.text("app_title")),
+                            .h_full()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                gpui::img(self.logo.clone())
+                                    .size(px(24.))
+                                    .object_fit(gpui::ObjectFit::Contain),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(locale.text("app_title")),
+                            ),
                     )
                     .child(Badge::new(locale.text(state)).tone(badge_tone).dot())
                     .child(
